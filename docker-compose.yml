@@ -1,0 +1,9 @@
+services:
+  radiar:
+    build: .
+    image: radiar:1.0.0
+    container_name: radiar
+    restart: unless-stopped
+    ports:
+      # Troque 8080 pela porta desejada no servidor (ex.: "80:80")
+      - "${RADIAR_PORTA:-8080}:80"

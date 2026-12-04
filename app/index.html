@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radiar Gestão do Espectro</title>
+<style>
+/* VOICE: instrumento de precisão de uma agência reguladora — sóbrio, exato, operacional.
+   IDEA: um analisador de espectro: escala horizontal de frequências, ponteiro laranja.
+   PICTURE: mapa de cobertura radioelétrica sobre o relevo + faixa de espectro com ocupação.
+   COLOUR and TYPE: alumínio #e9eaec, preto, ponteiro laranja #ff4f00; noite #141517. Geist.
+   LAYOUT: barra superior com módulos, cada módulo abre com sua ferramenta de trabalho no topo. */
+/* LAYOUT: estação de trabalho clássica — barra superior azul‑marinho fina, menu lateral de ações em lista, área de trabalho branca e densa. */
+:root{color-scheme:light;--bg:#f4f6f9;--pn:#fff;--ink:#222831;--mu:#6b7380;--ln:#d6dce4;--acc:#1f5f99;--nav:#0f2440;--lk:#1a3d7c;--th:#eef2f7;--ok:#1d7a4b;--bad:#c4261f;--wa:#9a6200}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Arial,"Helvetica Neue",Helvetica,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:400;line-height:1.15;margin:0;text-wrap:balance}h1{font-size:clamp(22px,2.6vw,28px)}h2{font-size:18px}h3{font-size:15px;font-weight:700}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px);max-width:1320px;margin:auto}
+.fig{position:relative;min-height:340px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button,input,select{font:inherit;font-size:14px;color:inherit}
+button{min-height:32px;padding:0 14px;border-radius:16px;border:1px solid #b9c2cf;background:linear-gradient(#fff,#eef1f5);cursor:pointer;white-space:nowrap}button:hover{border-color:var(--acc);color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{color:#fff;filter:brightness(1.1)}button.sm{min-height:28px;padding:0 10px;font-size:13px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select{min-height:32px;padding:0 8px;border-radius:3px;border:1px solid #b9c2cf;background:var(--pn);width:100%}
+@media (pointer:coarse){button,input,select{min-height:44px;font-size:16px}}
+label{display:grid;gap:3px;font-size:13px;color:var(--mu)}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:start;font-weight:500;color:var(--mu);font-size:13px;padding:8px}td{padding:10px 8px;border-top:1px solid var(--ln);vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;white-space:nowrap;border:1px solid currentColor}
+.mu{color:var(--mu)}.sm-t{font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.wa{color:var(--wa)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.note{font-size:13px;color:var(--mu)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mu)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--nav);color:#fff;position:sticky;top:0;z-index:20}
+header .hb{display:flex;flex-wrap:wrap;gap:4px 26px;align-items:center;padding:0 16px;min-height:34px}
+.brand{display:flex;gap:10px;align-items:center;font-size:18px;color:#c9d6e8;margin-inline-end:20px}
+.brand svg{width:26px;height:26px}
+nav{display:flex;flex-wrap:wrap;gap:2px 22px}
+nav a{color:#fff;text-decoration:none;font-size:13px;padding:8px 0;display:flex;align-items:center}
+nav a:hover{color:#8cc4f0}nav a[aria-current]{color:#4aa3df}
+.who{margin-inline-start:auto;font-size:13px;color:#c9d6e8;background:none;border:0;padding:0;min-height:30px;border-radius:0}
+.who:hover{color:#fff}
+</style>
+<header><div class="hb">
+  <div class="brand"><svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="#fff"/><path d="M5 18 Q8.5 6 12 18 T19 18 T26 18" fill="none" stroke="#1f5f99" stroke-width="2.6"/></svg>Radiar</div>
+  <nav id="nav">
+    <a href="#painel">Início</a><a href="#banco">Banco de dados</a><a href="#rede">Rede</a><a href="#mapa">Mapa</a><a href="#licencas">Licenciamento</a><a href="#planejamento">Planejamento</a><a href="#frequencias">Frequências</a><a href="#cobranca">Cobrança</a>
+  </nav>
+  <button class="who" id="hd-net" title="Trocar de rede">Rede atual</button>
+</div></header>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
+.kpi b{display:block;font-size:clamp(28px,3vw,36px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi span{font-size:14px;color:var(--mu)}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
+.bar{display:grid;grid-template-columns:9em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:10px 0;font-size:14px}
+.bar i{display:block;height:14px;background:var(--acc);border-radius:3px}
+.log li{padding:6px 0;border-top:1px solid var(--ln);font-size:14px}.log{list-style:none;margin:0;padding:0}
+</style>
+<main>
+<style>
+.portal{background:var(--pn);min-height:calc(100vh - 34px);padding:26px 18px 40px 50px}
+@media(max-width:700px){.portal{padding:20px 14px}}
+.portal h1{font-size:clamp(20px,2.2vw,24px);color:var(--nav)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:18px;max-width:1400px;margin-top:22px}
+.tile{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:start;background:#f6f6f6;border:1px solid #e6e6e6;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.08);padding:14px 12px;min-height:110px;font-size:12px;line-height:1.35;color:var(--ink);white-space:normal}
+.tile:hover{background:#eef4fb;border-color:#cfdcec;color:var(--ink)}
+.tile b{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px;color:#2b6cb0;margin-bottom:8px}
+.tile i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center}
+.tile i svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}
+.ctab{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.ctab button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.cres{font-size:18px;margin:12px 0;font-variant-numeric:tabular-nums}
+</style>
+<section id="v-painel" hidden>
+<div class="portal">
+  <h1 id="pt-wel">Bem-vindo ao Portal do Radiar.</h1>
+  <p style="margin:8px 0 0">Você está conectado como <b id="pt-user">usuário local</b>. <button class="sm" id="pt-prof">Editar perfil</button></p>
+  <div class="tiles" id="pt-tiles"></div>
+  <h2 style="margin-top:34px" id="p-title">Resumo do licenciamento</h2>
+  <p class="note">Dados de exemplo, de uma região fictícia (Vale Azul). Tudo o que você cadastrar fica salvo neste navegador.</p>
+  <div class="kpis" id="p-kpis"></div>
+  <div class="g2">
+    <div class="card"><h2>Ocupação por serviço</h2><div id="p-occ"></div></div>
+    <div class="card"><h2>Exige ação</h2><ul class="log" id="p-todo"></ul></div>
+    <div class="card"><h2>Atividade recente</h2><ul class="log" id="p-log"></ul></div>
+  </div>
+</div>
+</section>
+
+<style>
+.rd{display:grid;grid-template-columns:18px 250px minmax(0,1fr);min-height:calc(100vh - 34px);background:var(--pn)}
+.rd.closed{grid-template-columns:18px minmax(0,1fr)}.rd.closed>aside{display:none}
+.rail{background:#e9edf2;border-inline-end:1px solid var(--ln);position:relative}
+.rail button{position:sticky;top:44px;border:0;background:none;border-radius:0;padding:0;min-height:28px;width:18px;font-size:16px;color:var(--nav)}
+.rd aside{background:var(--pn);border-inline-end:1px solid var(--ln);padding:14px 0;overflow:auto;max-height:calc(100vh - 34px);position:sticky;top:34px}
+.sbt{padding:0 12px 12px;font-size:20px;color:#444}
+.rd aside .menu button{display:block;width:100%;text-align:start;border:0;border-radius:0;background:none;min-height:0;padding:4px 12px;font-size:13px;color:var(--lk);white-space:normal;line-height:1.35}
+.rd aside .menu button:hover:not(:disabled){background:#eef4fb;text-decoration:underline}
+.rd aside .menu button:disabled{color:#9aa3ae;cursor:not-allowed}
+.rd aside hr{border:0;border-top:1px solid var(--ln);margin:7px 0}
+.grp{font-size:12px;color:var(--mu);padding:6px 12px 2px}
+.ck{display:flex;gap:8px;align-items:center;padding:4px 12px 4px 22px;color:var(--ink);font-size:13px}.ck input{width:15px;min-height:15px}
+.rd .main{padding:16px 16px;min-width:0}
+@media(max-width:800px){.rd{grid-template-columns:18px minmax(0,1fr)}.rd>aside{grid-column:1/-1;grid-row:1;position:static;max-height:none}.rd>.rail{grid-row:2}.rd.closed>aside{display:none}}
+.tb{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
+.inl{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px}.inl select{width:auto;min-height:24px;padding:0 4px;font-size:13px}
+.tb button{min-width:100px}
+.grid{overflow:auto;max-height:calc(100vh - 150px);margin-top:22px}
+.grid table{font-size:12px;white-space:nowrap;border-collapse:collapse;width:auto;min-width:100%}
+.grid th{position:sticky;top:0;background:var(--th);color:var(--lk);font-weight:700;font-size:12px;border:1px solid var(--ln);padding:6px 12px;text-align:center;z-index:1}
+.grid td{padding:4px 12px;border:0;border-bottom:1px solid #eef0f3;cursor:pointer;user-select:none}
+.grid tbody tr:hover td{background:#f3f7fc}
+.grid tr.on td{background:#cfe3f7}
+.grid tr.off td{color:#9aa3ae}
+.ov{position:fixed;inset:0;background:rgba(15,36,64,.35);display:grid;place-items:center;padding:14px;z-index:50}
+.dlg{background:var(--pn);color:var(--ink);border-radius:4px;border-top:4px solid var(--nav);box-shadow:0 10px 40px rgba(0,0,0,.25);max-width:min(1000px,100%);width:100%;max-height:92vh;overflow:auto;padding:18px}
+.ff{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px}
+.ff .u{display:flex;gap:6px;align-items:center}.ff .u span{font-size:12px;color:var(--mu);white-space:nowrap}
+.ptab{border-collapse:collapse;width:100%;max-width:440px;font-size:12px}.ptab th{background:var(--th);color:var(--lk);text-align:start;padding:5px 18px;border:1px solid var(--ln)}
+.ptab td{border:1px solid #eef0f3;padding:2px 8px;vertical-align:middle}.ptab td:first-child{padding-inline-start:24px;width:150px;color:var(--ink)}
+.ptab input,.ptab select{border:0;min-height:24px;font-size:12px;padding:0 4px;background:transparent}.ptab .u{display:flex;align-items:center;gap:4px}.ptab .u span{color:var(--mu);white-space:nowrap;min-width:34px}
+.ptab input:focus,.ptab select:focus{background:#fffbe6}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chips button{min-height:30px;padding:0 10px;border-radius:3px;font-variant-numeric:tabular-nums}
+.chips .free{border-color:var(--ok);color:var(--ok)}.chips .blk{color:var(--bad);opacity:.6}
+.polar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.polar svg{width:110px;height:110px}
+textarea{width:100%;min-height:200px;font:12px/1.4 ui-monospace,monospace;padding:10px;border-radius:3px;border:1px solid var(--ln);background:var(--bg);color:var(--ink)}
+#mp-box{min-height:calc(100vh - 34px)}
+.mstat{position:absolute;left:0;right:0;bottom:0;background:rgba(240,244,249,.92);border-top:1px solid var(--ln);font:12px ui-monospace,Menlo,monospace;padding:3px 10px;display:flex;gap:14px;align-items:center;justify-content:flex-end;flex-wrap:wrap;pointer-events:none}
+.mstat .sc{display:flex;align-items:center;gap:6px}.mstat .sc i{display:block;height:6px;border:1px solid #333;border-top:0}
+.mpb{position:absolute;right:14px;bottom:44px;display:grid;gap:8px}
+.mpb button{border-radius:3px;min-width:70px;font-size:12px;min-height:28px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.mpb button[aria-pressed=true]{background:var(--acc);color:#fff}
+.oinfo{padding:8px 12px;font-size:13px}
+.oinfo .row button{display:inline-block!important;width:auto!important;border:1px solid #b9c2cf!important;border-radius:14px!important;padding:2px 10px!important;color:var(--ink)!important;background:linear-gradient(#fff,#eef1f5)!important}
+</style>
+<style>
+.cat{background:var(--pn);min-height:calc(100vh - 34px);padding:22px 0 30px 30px;border-inline-start:18px solid #e9edf2}
+@media(max-width:700px){.cat{padding:16px 10px;border:0}}
+.cat h1{font-size:22px;color:var(--nav)}
+.tabs{display:flex;border-bottom:1px solid var(--ln);margin:16px 0 14px}
+.tabs button{border:1px solid transparent;border-bottom:0;border-radius:3px 3px 0 0;background:none;color:#2b6cb0;min-height:32px;margin-bottom:-1px;font-size:13px}
+.tabs button[aria-selected=true]{border-color:var(--ln);border-top:2px solid var(--acc);background:var(--pn);color:var(--ink);font-weight:700}
+.ctb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
+.ctb button,.ctb select,.ctb .box{min-height:26px;font-size:12px;border-radius:3px;padding:0 8px;width:auto}
+.ctb .box{border:1px solid #b9c2cf;display:inline-flex;align-items:center;background:#fff}
+.ctb button.on{background:#1f73d8;border-color:#1f73d8;color:#fff}
+.cg{margin-top:10px;max-height:calc(100vh - 190px);overflow:auto;border:1px solid var(--ln)}
+.cg table{font-size:11px;border-collapse:collapse;min-width:100%;width:auto}
+.cg th{position:sticky;top:0;background:var(--th);color:var(--lk);border:1px solid var(--ln);padding:5px 10px;text-align:start;z-index:1}
+.cg td{border:1px solid #eef0f3;padding:4px 10px;white-space:nowrap;cursor:pointer;vertical-align:middle}
+.cg tbody tr:hover td{background:#f3f7fc}
+.cg .flt input{min-height:22px;font-size:11px;padding:0 4px}
+.cg td.pt{padding:2px}.cg td.pt svg{width:84px;height:84px}
+.rpe{width:260px;height:110px;display:block}
+</style>
+<section id="v-banco" hidden>
+<div class="cat">
+  <h1>Catálogo de Antenas</h1>
+  <div class="tabs" role="tablist"><button role="tab" id="ct-v" aria-selected="true">V-UHF</button><button role="tab" id="ct-p" aria-selected="false">Parabólica</button></div>
+  <div class="ctb">
+    <button id="ct-mine">Minhas Antenas</button><span class="box" id="ct-tot"></span>
+    <button id="ct-prev" aria-label="Página anterior">←</button><select id="ct-ps" aria-label="Registros por página"><option>25</option><option>50</option><option>100</option><option>250</option></select><button id="ct-next" aria-label="Próxima página">→</button>
+    <button id="ct-ref">↻ Atualizar</button><button id="ct-flt">Filtrar</button><button id="ct-new" class="pri">Criar Antena</button>
+    <span class="mu" id="ct-pg"></span>
+  </div>
+  <div class="cg"><table><thead id="ct-th"></thead><tbody id="ct-tb"></tbody></table></div>
+  <p class="note" style="margin-top:10px">Catálogo de modelos genéricos gerados a partir de parâmetros (largura de feixe, relação frente‑costas, diâmetro), para uso nos estudos. Não corresponde a produtos de fabricantes. Clique numa linha para ver os diagramas e aplicar a antena aos objetos selecionados na Rede.</p>
+</div>
+</section>
+
+<section id="v-rede" hidden>
+<div class="rd" id="rd-wrap">
+  <div class="rail"><button id="rd-tg" aria-label="Mostrar ou ocultar o menu">≡</button></div>
+  <aside id="rd-side"><h2 class="sbt">Gerenciamento da Rede</h2><div class="menu" id="rd-menu"></div></aside>
+  <div class="main">
+    <div class="tb">
+      <label class="inl">Tipo de Objeto: <select id="rd-tp"></select></label>
+      <button id="rd-prev">Anterior</button><button id="rd-next">Proximo</button>
+      <button id="rd-all">Selecionar Todos</button><button id="rd-none">Deselecionar Todos</button>
+      <span class="sm-t mu" id="rd-info"></span>
+    </div>
+    <div class="grid"><table><thead id="rd-th"></thead><tbody id="rd-tb"></tbody></table></div>
+    <p class="note" style="margin-top:14px">Clique numa linha para selecionar, clique duas vezes para abrir a caixa de parâmetros. Cálculos de cobertura com modelo simplificado (sem relevo): use para triagem, não para laudo.</p>
+  </div>
+</div>
+</section>
+
+<section id="v-mapa" hidden>
+<div class="rd" id="mp-wrap">
+  <div class="rail"><button id="mp-tg" aria-label="Mostrar ou ocultar o menu">≡</button></div>
+  <aside><h2 class="sbt">Mapa</h2><div class="menu">
+    <button id="mp-pred">Predições</button>
+    <label class="ck"><input type="checkbox" id="mp-ct" checked>Contornos plotados</label>
+    <button id="mp-vis">Opções de Visualização</button>
+    <label class="ck"><input type="checkbox" id="mp-lb" checked>Rótulos</label>
+    <label class="ck"><input type="checkbox" id="mp-off">Objetos desativados</label>
+    <button id="mp-fit">Enquadrar a Rede</button>
+    <hr>
+    <button id="mp-inf">Informação do Objeto</button>
+    <button id="mp-add">Adicionar Objeto</button>
+    <div id="mp-obj" class="oinfo"></div>
+  </div></aside>
+  <div style="position:relative;background:#dfe8f1">
+    <div class="fig" id="mp-box"><canvas id="mp-cv"></canvas></div>
+    <div class="mpb"><button id="mp-in">Ampliar</button><button id="mp-out">Reduzir</button><button id="mp-dist" aria-pressed="false">Distância</button></div>
+    <div class="mstat"><span id="mp-ro">Arraste para mover · role para ampliar</span><span class="sc"><i id="mp-sci"></i><span id="mp-sct"></span></span></div>
+  </div>
+</div>
+</section>
+
+<style>
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.chk{margin-top:12px;padding:12px;border-radius:8px;border:1px solid var(--ln);font-size:14px}
+.chk li{margin:4px 0}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+</style>
+<section id="v-licencas" class="band" hidden>
+  <div class="row" style="justify-content:space-between"><h1>Licenciamento</h1><button class="pri" id="l-new">Novo pedido</button></div>
+  <div class="card" id="l-form" hidden style="margin-top:16px">
+    <h2>Novo pedido de licença</h2>
+    <form id="l-f" class="form">
+      <label>Titular<input name="titular" required></label>
+      <label>Serviço<select name="servico"></select></label>
+      <label>Frequência (MHz)<input name="f" type="number" step="0.0125" min="30" max="1000" required value="455.000"></label>
+      <label>Largura de banda (kHz)<input name="bw" type="number" step="0.5" min="6.25" value="12.5" required></label>
+      <label>Potência (W)<input name="p" type="number" min="0.1" step="0.1" value="25" required></label>
+      <label>Altura da antena (m)<input name="h" type="number" min="3" value="30" required></label>
+      <label>Posição X (km, 0–60)<input name="x" type="number" min="0" max="60" step="0.1" value="30" required></label>
+      <label>Posição Y (km, 0–45)<input name="y" type="number" min="0" max="45" step="0.1" value="22" required></label>
+      <div class="row" style="align-self:end"><button class="pri">Protocolar</button><button type="button" id="l-cancel">Cancelar</button></div>
+    </form>
+    <div id="l-pre" class="chk"></div>
+  </div>
+  <div class="row" style="margin:18px 0 6px">
+    <label style="flex:2 1 220px">Buscar<input id="l-q" placeholder="Protocolo, titular ou frequência"></label>
+    <label style="flex:1 1 160px">Situação<select id="l-st"><option value="">Todas</option></select></label>
+  </div>
+  <div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>Protocolo</th><th>Titular</th><th>Serviço</th><th class="num">Frequência</th><th>Situação</th><th>Análise técnica</th><th>Ações</th></tr></thead><tbody id="l-tb"></tbody></table></div>
+</section>
+
+<style>
+.plan{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px}
+@media(max-width:900px){.plan{grid-template-columns:minmax(0,1fr)}}
+#map{aspect-ratio:4/3;min-height:0;border-radius:12px;overflow:hidden;border:1px solid var(--ln);background:#888;cursor:crosshair}
+.leg{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;margin-top:8px;align-items:center}.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:4px}
+#readout{position:absolute;left:10px;bottom:10px;background:rgba(11,11,13,.82);color:#fff;font-size:13px;padding:6px 10px;border-radius:6px;pointer-events:none;font-variant-numeric:tabular-nums}
+.st-l{list-style:none;padding:0;margin:8px 0;max-height:260px;overflow:auto}.st-l li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--ln);font-size:14px}
+.st-l li.sel{color:var(--acc)}.st-l input{width:20px;min-height:20px}.st-l button{flex:1;text-align:start;border:0;background:none;padding:0;min-height:36px;white-space:normal}
+.seg{display:flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0;flex:1}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<section id="v-planejamento" class="band" hidden>
+  <h1>Planejamento de rede</h1>
+  <p class="mu" style="margin:6px 0 0">Predição de cobertura (Okumura‑Hata + difração gume de faca sobre o relevo). Passe o mouse para ler o sinal; clique numa estação para editá‑la ou num ponto vazio para posicionar uma nova.</p>
+  <div class="plan">
+    <div>
+      <div class="fig" id="map"><canvas id="cv"></canvas><div id="readout">—</div></div>
+      <div class="leg" id="leg"></div>
+    </div>
+    <div class="card">
+      <div class="seg" role="group" aria-label="Tipo de plotagem"><button id="m-sig" aria-pressed="true">Nível de sinal</button><button id="m-bs" aria-pressed="false">Melhor servidor</button></div>
+      <label style="margin-top:12px">Limiar de cobertura (dBm)<input type="range" id="thr" min="-110" max="-60" step="5" value="-95" style="padding:0"></label>
+      <div class="sm-t mu" id="thr-v"></div>
+      <h3 style="margin-top:14px">Estações</h3>
+      <ul class="st-l" id="st-l"></ul>
+      <div id="st-ed"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#spec{min-height:0;height:220px;margin-top:12px}
+.spec-ax{font-size:12px;fill:var(--mu)}
+</style>
+<section id="v-frequencias" class="band" hidden>
+  <div class="row" style="justify-content:space-between"><h1 id="f-title">Frequências</h1>
+  <label style="width:240px">Faixa<select id="f-band"></select></label></div>
+  <div class="card" style="margin-top:16px">
+    <div class="fig" id="spec"><svg id="sv"></svg></div>
+    <div class="leg"><span><i style="background:var(--ink)"></i>Consignada</span><span><i style="background:var(--bad)"></i>Em conflito</span><span><i style="border:1.5px dashed var(--acc)"></i>Pedido em trâmite</span></div>
+  </div>
+  <div class="g2" style="margin-top:16px">
+    <div class="card"><h2>Conflitos co‑canal e adjacentes</h2><p class="note">Critério: sobreposição de canal a menos de 30 km, ou canal adjacente a menos de 5 km.</p><table class="stack"><thead><tr><th>Estação A</th><th>Estação B</th><th class="num">Distância</th><th>Tipo</th></tr></thead><tbody id="f-cf"></tbody></table></div>
+    <div class="card"><h2>Consignações na faixa</h2><div class="scroll"><table><thead><tr><th>Estação</th><th class="num">MHz</th><th class="num">kHz</th><th class="num">W</th></tr></thead><tbody id="f-tb"></tbody></table></div></div>
+  </div>
+</section>
+
+<section id="v-cobranca" class="band" hidden>
+  <div class="row" style="justify-content:space-between"><h1>Cobrança</h1><button id="c-gen">Gerar cobranças do próximo ciclo</button></div>
+  <div class="kpis" id="c-kpis"></div>
+  <div class="row" style="margin-bottom:8px"><label style="width:220px">Mostrar<select id="c-f"><option value="">Todas</option><option value="aberto">Em aberto</option><option value="vencido">Vencidas</option><option value="pago">Pagas</option></select></label></div>
+  <div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>Fatura</th><th>Titular</th><th>Referência</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead><tbody id="c-tb"></tbody></table></div>
+  <p class="note">Taxa de exemplo, ajustável no código: base do serviço + R$ 0,90 por kHz + R$ 0,35 por watt.</p>
+  <p style="margin-top:24px"><button id="reset" class="sm">Restaurar dados de exemplo</button></p>
+</section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const addDays=(n)=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const br=s=>s.split('-').reverse().join('/');
+const SERV={'Móvel terrestre':120,'Radiotáxi':90,'Serviço limitado privado':150,'Radiodifusão FM':400};
+const FLOW=['Recebido','Análise técnica','Aprovado','Licenciado','Indeferido'];
+const HUES=['#ff4f00','#2f7de1','#18a06b','#c43ac9','#d9a400','#00a3b4','#e2335b','#7a5cff','#6b8e23','#b05a1e'];
+const KEY='radiar-v1';
+
+function seed(){
+  const st=[
+    {id:'E1',nome:'Rede de segurança municipal',titular:'Prefeitura de Vale Azul',servico:'Móvel terrestre',x:22,y:20,f:160.25,bw:12.5,p:50,h:40},
+    {id:'E2',nome:'Rádio Serra FM',titular:'Rádio Serra Ltda.',servico:'Radiodifusão FM',x:38,y:12,f:98.7,bw:200,p:1000,h:80},
+    {id:'E3',nome:'Frota Rota Sul',titular:'Transportes Rota Sul',servico:'Móvel terrestre',x:12,y:33,f:160.25,bw:12.5,p:25,h:30},
+    {id:'E4',nome:'Fazendas Campo Verde',titular:'Agro Campo Verde',servico:'Serviço limitado privado',x:48,y:34,f:451.5,bw:25,p:40,h:35},
+    {id:'E5',nome:'Hospital Regional',titular:'Hospital Regional do Vale',servico:'Móvel terrestre',x:30,y:27,f:452.0,bw:12.5,p:10,h:25},
+    {id:'E6',nome:'Táxi Central',titular:'Cooperativa Táxi Central',servico:'Radiotáxi',x:26,y:17,f:163.8,bw:12.5,p:25,h:30},
+    {id:'E7',nome:'Mina Pedra Alta',titular:'Mineradora Pedra Alta',servico:'Serviço limitado privado',x:55,y:6,f:452.0,bw:12.5,p:40,h:50}];
+  const ap=[
+    {id:'P-2026-0141',titular:'Cooperativa Leite Bom',servico:'Móvel terrestre',f:451.5,bw:12.5,p:25,h:30,x:40,y:30,data:addDays(-3),status:'Recebido'},
+    {id:'P-2026-0142',titular:'Rádio Comunitária Esperança',servico:'Radiodifusão FM',f:104.9,bw:200,p:25,h:30,x:18,y:25,data:addDays(-9),status:'Análise técnica'},
+    {id:'P-2026-0143',titular:'Construtora Alicerce',servico:'Serviço limitado privado',f:167.4,bw:12.5,p:10,h:20,x:33,y:36,data:addDays(-15),status:'Aprovado'},
+    {id:'P-2026-0138',titular:'Ônibus Vale Azul',servico:'Móvel terrestre',f:160.25,bw:12.5,p:25,h:25,x:20,y:22,data:addDays(-40),status:'Indeferido'}];
+  const inv=st.map((s,i)=>({id:'F-'+(1001+i),titular:s.titular,est:s.id,ref:'Funcionamento '+new Date().getFullYear(),valor:fee(s),venc:addDays(i%3===0?-12:i%3===1?18:-40),pago:i%3===2}));
+  return {stations:st,apps:ap,inv,log:[{t:new Date().toLocaleString('pt-BR'),m:'Base de exemplo carregada'}],seq:{e:8,p:144,f:1001+st.length}};
+}
+function fee(s){return Math.round((SERV[s.servico]||120)+s.bw*0.9+s.p*0.35)}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.stations)S=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const log=m=>{S.log.unshift({t:new Date().toLocaleString('pt-BR'),m});S.log=S.log.slice(0,40);save()};
+
+/* ---------- engenharia ---------- */
+const terr=(x,y)=>Math.max(0,260+170*Math.sin(x*.11+.6)*Math.cos(y*.09-.3)+90*Math.sin(x*.27+y*.19)+60*Math.cos(x*.07-y*.23)+35*Math.sin(x*.6)*Math.sin(y*.5)-140*Math.exp(-((x-28)**2)/30));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function rx(s,x,y){
+  const d=Math.max(.1,Math.hypot(x-s.x,y-s.y)),f=Math.min(1500,Math.max(150,s.f)),hb=Math.max(10,s.h),lf=Math.log10(f);
+  const ahm=(1.1*lf-.7)*1.5-(1.56*lf-.8);
+  let L=69.55+26.16*lf-13.82*Math.log10(hb)-ahm+(44.9-6.55*Math.log10(hb))*Math.log10(d)-2*Math.log10(f/28)**2-5.4;
+  const zt=terr(s.x,s.y)+s.h,zr=terr(x,y)+1.5,lam=300/s.f;let J=0;
+  for(let i=1;i<12;i++){const t=i/12,px=s.x+(x-s.x)*t,py=s.y+(y-s.y)*t,ex=terr(px,py)-(zt+(zr-zt)*t);
+    if(ex>-20){const d1=d*t*1000,d2=d*(1-t)*1000,v=ex*Math.sqrt(2*(d1+d2)/(lam*d1*d2));
+      if(v>-.78)J=Math.max(J,6.9+20*Math.log10(Math.sqrt((v-.1)**2+1)+v-.1))}}
+  return 10*Math.log10(s.p*1000)+6-L-J;
+}
+const overlap=(a,b,g=0)=>Math.abs(a.f-b.f)*1000<(a.bw+b.bw)/2+g;
+function conflicts(c,list){
+  const out=[];for(const s of list){if(s===c||s.id===c.id)continue;const d=dist(c,s);
+    if(overlap(c,s)&&d<30)out.push({s,d,tipo:'Co‑canal'});
+    else if(!overlap(c,s)&&overlap(c,s,Math.max(c.bw,s.bw))&&d<5)out.push({s,d,tipo:'Canal adjacente'});}
+  return out;
+}
+const allConf=()=>{const r=[],L=S.stations;for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const c=conflicts(L[i],[L[j]])[0];if(c)r.push({a:L[i],b:L[j],d:c.d,tipo:c.tipo})}return r};
+const pillC=s=>({Recebido:'var(--mu)','Análise técnica':'var(--wa)',Aprovado:'var(--ok)',Licenciado:'var(--acc)',Indeferido:'var(--bad)'}[s]);
+
+/* ---------- painel ---------- */
+function vPainel(){
+  const pend=S.apps.filter(a=>['Recebido','Análise técnica','Aprovado'].includes(a.status)),cf=allConf(),t=today();
+  const venc=S.inv.filter(i=>!i.pago&&i.venc<t);
+  $('#p-title').textContent=`${pend.length} pedidos aguardam ação · ${cf.length} conflito${cf.length===1?'':'s'} de frequência`;
+  const rec=S.inv.filter(i=>i.pago).reduce((a,i)=>a+i.valor,0);
+  $('#p-kpis').innerHTML=[[S.stations.length,'estações licenciadas'],[pend.length,'pedidos em trâmite'],[cf.length,'conflitos detectados'],[brl(rec),'arrecadado'],[venc.length,'faturas vencidas']].map(([b,s])=>`<div class="card kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+  const cnt={};S.stations.forEach(s=>cnt[s.servico]=(cnt[s.servico]||0)+1);const mx=Math.max(1,...Object.values(cnt));
+  $('#p-occ').innerHTML=Object.keys(SERV).map(k=>`<div class="bar"><span>${k}</span><i style="width:${(cnt[k]||0)/mx*100}%"></i><span class="num">${cnt[k]||0}</span></div>`).join('');
+  const todo=[...pend.map(a=>`<li><a href="#licencas">${esc(a.id)}</a> · ${esc(a.titular)} — <span style="color:${pillC(a.status)}">${esc(a.status)}</span></li>`),
+    ...cf.map(c=>`<li class="bad">Conflito ${esc(c.tipo.toLowerCase())}: ${esc(c.a.nome)} × ${esc(c.b.nome)} (${c.d.toFixed(1)} km)</li>`),
+    ...venc.map(i=>`<li class="wa">Fatura ${esc(i.id)} vencida em ${br(i.venc)} — ${esc(i.titular)}</li>`)];
+  $('#p-todo').innerHTML=todo.join('')||'<li class="mu">Nada pendente.</li>';
+  $('#p-log').innerHTML=S.log.slice(0,8).map(l=>`<li><span class="mu sm-t">${esc(l.t)}</span><br>${esc(l.m)}</li>`).join('');
+}
+
+/* ---------- licenciamento ---------- */
+$('#l-f [name=servico]').innerHTML=Object.keys(SERV).map(k=>`<option>${k}</option>`).join('');
+$('#l-st').innerHTML+=FLOW.map(k=>`<option>${k}</option>`).join('');
+const formCand=()=>{const fd=new FormData($('#l-f')),o={};for(const[k,v]of fd)o[k]=['titular','servico'].includes(k)?v:+v;return o};
+function preCheck(){const c=formCand();if(!c.f)return;const cf=conflicts(c,S.stations);
+  $('#l-pre').innerHTML=cf.length?`<b class="bad">Pré‑análise: ${cf.length} interferência(s) provável(is)</b><ul>${cf.map(x=>`<li>${x.tipo} com ${esc(x.s.nome)} (${x.s.f} MHz, ${x.d.toFixed(1)} km)</li>`).join('')}</ul>`:'<b class="ok">Pré‑análise: sem conflitos com as estações licenciadas.</b>'}
+$('#l-f').addEventListener('input',preCheck);
+$('#l-new').onclick=()=>{$('#l-form').hidden=false;preCheck();$('#l-f [name=titular]').focus()};
+$('#l-cancel').onclick=()=>{$('#l-form').hidden=true};
+$('#l-f').addEventListener('submit',e=>{e.preventDefault();const c=formCand();
+  c.id='P-'+new Date().getFullYear()+'-'+String(S.seq.p++).padStart(4,'0');c.data=today();c.status='Recebido';
+  S.apps.unshift(c);log(`Pedido ${c.id} protocolado por ${c.titular}`);$('#l-form').hidden=true;$('#l-f').reset();render()});
+$('#l-q').oninput=vLic;$('#l-st').onchange=vLic;
+function vLic(){
+  const q=$('#l-q').value.toLowerCase(),st=$('#l-st').value;
+  const L=S.apps.filter(a=>(!st||a.status===st)&&(a.id+' '+a.titular+' '+a.f).toLowerCase().includes(q));
+  $('#l-tb').innerHTML=L.map(a=>{const cf=conflicts(a,S.stations);
+    const chk=a.status==='Licenciado'?'<span class="mu">Licença emitida</span>':a.status==='Recebido'?'<span class="mu">Não iniciada</span>':cf.length?`<span class="bad">${cf.length} conflito(s): ${cf.map(x=>esc(x.s.nome)).join(', ')}</span>`:'<span class="ok">Sem conflitos</span>';
+    const b=[];if(a.status==='Recebido')b.push(['an','Iniciar análise']);
+    if(a.status==='Análise técnica')b.push(['ap','Aprovar'],['in','Indeferir']);
+    if(a.status==='Aprovado')b.push(['em','Emitir licença']);
+    if(!['Licenciado','Indeferido'].includes(a.status))b.push(['mp','Ver no mapa']);
+    return `<tr><td>${esc(a.id)}<br><span class="mu sm-t">${br(a.data)}</span></td><td>${esc(a.titular)}</td><td>${esc(a.servico)}</td><td class="num">${(+a.f).toFixed(4)} MHz<br><span class="mu sm-t">${esc(a.bw)} kHz · ${esc(a.p)} W</span></td><td><span class="pill" style="color:${pillC(a.status)}">${esc(a.status)}</span></td><td class="sm-t">${chk}</td><td><div class="acts">${b.map(([k,t])=>`<button class="sm${k==='ap'||k==='em'?' pri':''}" data-a="${k}" data-id="${esc(a.id)}">${t}</button>`).join('')}</div></td></tr>`}).join('')||'<tr><td colspan="7" class="mu">Nenhum pedido encontrado.</td></tr>';
+}
+$('#l-tb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=S.apps.find(x=>x.id===b.dataset.id);if(!a)return;
+  const k=b.dataset.a;
+  if(k==='an'){a.status='Análise técnica';log(`Análise técnica iniciada: ${a.id}`)}
+  if(k==='ap'){a.status='Aprovado';log(`Pedido ${a.id} aprovado`)}
+  if(k==='in'){a.status='Indeferido';log(`Pedido ${a.id} indeferido`)}
+  if(k==='em'){const s={id:'E'+S.seq.e++,nome:a.titular,titular:a.titular,servico:a.servico,x:a.x,y:a.y,f:a.f,bw:a.bw,p:a.p,h:a.h};
+    S.stations.push(s);a.status='Licenciado';
+    S.inv.push({id:'F-'+S.seq.f++,titular:a.titular,est:s.id,ref:'Licença '+s.id,valor:fee(s),venc:addDays(30),pago:false});
+    log(`Licença emitida para ${a.titular} (${s.id}); fatura gerada`);dirty=true}
+  if(k==='mp'){preview=a;location.hash='planejamento';return}
+  save();render()});
+
+/* ---------- planejamento ---------- */
+const GX=120,GY=90,KM=.5;let mode='sig',sel=null,preview=null,hidden=new Set(),dirty=true,cov=null,terrImg=null;
+function mkTerr(){const c=document.createElement('canvas');c.width=GX;c.height=GY;const g=c.getContext('2d'),im=g.createImageData(GX,GY);
+  for(let j=0;j<GY;j++)for(let i=0;i<GX;i++){const x=i*KM,y=j*KM,h=terr(x,y),sh=(terr(x+.5,y)-terr(x-.5,y))*.9+(terr(x,y-.5)-terr(x,y+.5))*.6;
+    const v=Math.max(40,Math.min(235,120+h/6+sh)),o=(j*GX+i)*4;im.data[o]=v*.93;im.data[o+1]=v*.97;im.data[o+2]=v*.9;im.data[o+3]=255}
+  g.putImageData(im,0,0);return c}
+const active=()=>[...S.stations.filter(s=>!hidden.has(s.id)),...(preview&&!hidden.has(preview.id)?[preview]:[])];
+function compute(){const L=active(),b=new Float32Array(GX*GY).fill(-999),ix=new Int16Array(GX*GY).fill(-1);
+  for(let j=0;j<GY;j++)for(let i=0;i<GX;i++){const x=(i+.5)*KM,y=(j+.5)*KM,o=j*GX+i;
+    L.forEach((s,k)=>{const r=rx(s,x,y);if(r>b[o]){b[o]=r;ix[o]=k}})}
+  cov={b,ix,L};dirty=false}
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const RAMP=[[-55,[255,79,0,215]],[-70,[255,140,40,190]],[-85,[250,200,80,165]],[-200,[60,140,255,120]]];
+function colorOf(s){const i=S.stations.indexOf(s);return s===preview?'#ffffff':HUES[(i<0?0:i)%HUES.length]}
+function drawMap(){
+  const cv=$('#cv'),box=$('#map'),W=box.clientWidth,H=box.clientHeight;if(!W)return;const dpr=devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  if(!terrImg)terrImg=mkTerr();if(dirty)compute();
+  g.imageSmoothingEnabled=true;g.drawImage(terrImg,0,0,W,H);
+  const thr=+$('#thr').value,c=document.createElement('canvas');c.width=GX;c.height=GY;const cg=c.getContext('2d'),im=cg.createImageData(GX,GY);
+  for(let o=0;o<GX*GY;o++){const v=cov.b[o];if(v<thr)continue;let col;
+    if(mode==='sig')col=RAMP.find(r=>v>=r[0])[1];else{const s=cov.L[cov.ix[o]];col=[...hex(colorOf(s)),150]}
+    im.data.set(col,o*4)}
+  cg.putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(c,0,0,W,H);
+  const sx=W/60,sy=H/45;g.font='500 12px Geist,system-ui';
+  g.strokeStyle='rgba(0,0,0,.18)';g.lineWidth=1;for(let k=10;k<60;k+=10){g.beginPath();g.moveTo(k*sx,0);g.lineTo(k*sx,H);g.stroke()}for(let k=10;k<45;k+=10){g.beginPath();g.moveTo(0,k*sy);g.lineTo(W,k*sy);g.stroke()}
+  [...S.stations,...(preview?[preview]:[])].forEach(s=>{const x=s.x*sx,y=s.y*sy,on=sel===s;
+    g.fillStyle=colorOf(s);g.strokeStyle='#0b0b0d';g.lineWidth=on?3:1.5;if(s===preview)g.setLineDash([3,2]);
+    g.beginPath();g.moveTo(x,y-9);g.lineTo(x+7,y+5);g.lineTo(x-7,y+5);g.closePath();g.fill();g.stroke();g.setLineDash([]);
+    const t=(s===preview?'Pedido ':'')+s.id;const tw=g.measureText(t).width;g.fillStyle='rgba(11,11,13,.8)';g.fillRect(x+9,y-8,tw+8,17);g.fillStyle='#fff';g.fillText(t,x+13,y+5)});
+  g.fillStyle='rgba(11,11,13,.75)';g.fillRect(W-82,H-26,72,16);g.fillStyle='#fff';g.fillRect(W-78,H-20,10*sx>60?60:10*sx,3);g.font='11px Geist,system-ui';g.fillText('10 km',W-50,H-13);
+}
+function legend(){$('#thr-v').textContent=`Pontos abaixo de ${$('#thr').value} dBm ficam sem cor.`;
+  $('#leg').innerHTML=mode==='sig'?['≥ −55 dBm','−70','−85','limiar'].map((t,i)=>`<span><i style="background:rgba(${RAMP[i][1].slice(0,3)},${RAMP[i][1][3]/255})"></i>${t}</span>`).join('')+'<span class="mu">Relevo e estações fictícios</span>'
+  :active().map(s=>`<span><i style="background:${colorOf(s)};border:1px solid #0b0b0d"></i>${esc(s.id)}</span>`).join('')}
+function stList(){
+  $('#st-l').innerHTML=[...S.stations,...(preview?[preview]:[])].map(s=>`<li class="${sel===s?'sel':''}"><input type="checkbox" aria-label="Mostrar ${esc(s.id)}" data-v="${esc(s.id)}" ${hidden.has(s.id)?'':'checked'}><button data-s="${esc(s.id)}"><b>${esc(s===preview?'Pedido':s.id)}</b> ${esc(s.nome||s.titular)}<br><span class="mu sm-t">${s.f} MHz · ${s.p} W · ${s.h} m</span></button></li>`).join('');
+  const s=sel;if(!s){$('#st-ed').innerHTML='<p class="note">Selecione uma estação para ajustar potência, altura e frequência.</p>';return}
+  const cf=conflicts(s,S.stations);
+  $('#st-ed').innerHTML=`<h3>${esc(s===preview?'Pedido '+s.id:s.id+' · '+s.nome)}</h3><div class="form" style="grid-template-columns:1fr 1fr">
+  ${[['f','MHz',.0125],['p','Potência W',1],['h','Altura m',1],['bw','Banda kHz',.5],['x','X km',.1],['y','Y km',.1]].map(([k,l,st])=>`<label>${l}<input type="number" step="${st}" data-k="${k}" value="${s[k]}"></label>`).join('')}</div>
+  <p class="sm-t">Altitude do terreno: ${Math.round(terr(s.x,s.y))} m · ${cf.length?`<span class="bad">${cf.length} conflito(s)</span>`:'<span class="ok">sem conflitos</span>'}</p>${s===preview?'<button class="sm" id="pv-x">Remover pré‑visualização</button>':''}`;
+}
+$('#st-l').addEventListener('click',e=>{const v=e.target.dataset.v;if(v){hidden.has(v)?hidden.delete(v):hidden.add(v);dirty=true;planR();return}
+  const b=e.target.closest('button');if(b){const id=b.dataset.s;sel=preview&&preview.id===id?preview:S.stations.find(s=>s.id===id);planR()}});
+$('#st-ed').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k||!sel)return;const v=+e.target.value;if(!isFinite(v))return;sel[k]=v;
+  if(sel!==preview){log(`Parâmetro ${k} da estação ${sel.id} alterado para ${v}`);save()}dirty=true;planR()});
+$('#st-ed').addEventListener('click',e=>{if(e.target.id==='pv-x'){preview=null;sel=null;dirty=true;planR()}});
+$('#m-sig').onclick=()=>{mode='sig';$('#m-sig').ariaPressed='true';$('#m-bs').ariaPressed='false';planR()};
+$('#m-bs').onclick=()=>{mode='bs';$('#m-bs').ariaPressed='true';$('#m-sig').ariaPressed='false';planR()};
+$('#thr').oninput=planR;
+const toKm=e=>{const r=$('#map').getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*60,y:(e.clientY-r.top)/r.height*45}};
+$('#map').addEventListener('mousemove',e=>{if(!cov)return;const p=toKm(e),i=Math.min(GX-1,Math.floor(p.x/KM)),j=Math.min(GY-1,Math.floor(p.y/KM)),o=j*GX+i,s=cov.L[cov.ix[o]];
+  $('#readout').textContent=`${p.x.toFixed(1)} km, ${p.y.toFixed(1)} km · relevo ${Math.round(terr(p.x,p.y))} m`+(s?` · ${cov.b[o].toFixed(0)} dBm de ${s.id}`:'')});
+$('#map').addEventListener('click',e=>{const p=toKm(e);const hit=[...S.stations,...(preview?[preview]:[])].find(s=>Math.hypot(s.x-p.x,s.y-p.y)<1.5);
+  if(hit){sel=hit;planR();return}
+  location.hash='licencas';$('#l-form').hidden=false;$('#l-f [name=x]').value=p.x.toFixed(1);$('#l-f [name=y]').value=p.y.toFixed(1);preCheck();$('#l-f [name=titular]').focus()});
+function planR(){legend();stList();requestAnimationFrame(drawMap)}
+const ro=new ResizeObserver(()=>{if(!$('#v-planejamento').hidden)drawMap()});ro.observe($('#map'));
+
+/* ---------- frequências ---------- */
+const BANDS=[['FM 88–108 MHz',88,108],['VHF 148–174 MHz',148,174],['UHF 450–470 MHz',450,470],['Todo o espectro 30–1000 MHz',30,1000]];
+$('#f-band').innerHTML=BANDS.map((b,i)=>`<option value="${i}">${b[0]}</option>`).join('');$('#f-band').value=1;
+$('#f-band').onchange=vFreq;
+function vFreq(){
+  const [nm,lo,hi]=BANDS[+$('#f-band').value],cf=allConf(),bad=new Set(cf.flatMap(c=>[c.a.id,c.b.id]));
+  const inB=S.stations.filter(s=>s.f>=lo&&s.f<=hi),pend=S.apps.filter(a=>['Recebido','Análise técnica','Aprovado'].includes(a.status)&&a.f>=lo&&a.f<=hi);
+  $('#f-title').textContent=`${nm}: ${inB.length} consignações, ${inB.filter(s=>bad.has(s.id)).length} em conflito`;
+  const sv=$('#sv'),W=sv.clientWidth,H=sv.clientHeight,pad=28,X=f=>pad+(f-lo)/(hi-lo)*(W-2*pad);
+  const ticks=[];const step=hi-lo>200?100:hi-lo>20?2:2;for(let f=Math.ceil(lo/step)*step;f<=hi;f+=step)ticks.push(f);
+  const tk=W<520?ticks.filter((_,i)=>i%2===0):ticks;
+  const items=[...inB.map(s=>({s,p:0})),...pend.map(s=>({s,p:1}))].sort((a,b)=>a.s.f-b.s.f);const lanes=[];
+  const bars=items.map(({s,p})=>{const w=Math.max(4,s.bw/1000/(hi-lo)*(W-2*pad)),x=X(s.f)-w/2;let l=0;while(lanes[l]!=null&&lanes[l]>x-60)l++;lanes[l]=x+w;const y=H-50-l*36-26;
+    const col=p?'none':bad.has(s.id)?'var(--bad)':'var(--ink)';
+    return `<rect x="${x}" y="${y}" width="${w}" height="26" fill="${col}" ${p?'stroke="var(--acc)" stroke-width="1.5" stroke-dasharray="4 3"':''} rx="2"><title>${esc(s.nome||s.titular)} ${s.f} MHz</title></rect><text x="${x+w+4}" y="${y+17}" font-size="12" fill="var(--ink)">${esc(p?'Pedido':s.id)}</text>`}).join('');
+  sv.innerHTML=`<line x1="${pad}" x2="${W-pad}" y1="${H-50}" y2="${H-50}" stroke="var(--mu)"/>${tk.map(f=>`<line x1="${X(f)}" x2="${X(f)}" y1="${H-50}" y2="${H-44}" stroke="var(--mu)"/><text class="spec-ax" x="${X(f)}" y="${H-28}" text-anchor="middle">${f}</text>`).join('')}<text class="spec-ax" x="${W-pad}" y="${H-8}" text-anchor="end">MHz</text>${bars}`;
+  $('#f-cf').innerHTML=cf.map(c=>`<tr><td>${esc(c.a.id)} · ${esc(c.a.nome)}<br><span class="mu sm-t">${c.a.f} MHz</span></td><td>${esc(c.b.id)} · ${esc(c.b.nome)}<br><span class="mu sm-t">${c.b.f} MHz</span></td><td class="num">${c.d.toFixed(1)} km</td><td class="bad">${c.tipo}</td></tr>`).join('')||'<tr><td colspan="4" class="ok">Nenhum conflito.</td></tr>';
+  $('#f-tb').innerHTML=inB.map(s=>`<tr><td class="${bad.has(s.id)?'bad':''}">${esc(s.id)} · ${esc(s.nome)}</td><td class="num">${s.f.toFixed(4)}</td><td class="num">${s.bw}</td><td class="num">${s.p}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">Nenhuma consignação nesta faixa.</td></tr>';
+}
+const ro2=new ResizeObserver(()=>{if(!$('#v-frequencias').hidden)vFreq()});ro2.observe($('#spec'));
+
+/* ---------- cobrança ---------- */
+$('#c-f').onchange=vCob;
+function vCob(){const t=today(),f=$('#c-f').value,stOf=i=>i.pago?'pago':i.venc<t?'vencido':'aberto';
+  const sum=fn=>S.inv.filter(fn).reduce((a,i)=>a+i.valor,0);
+  $('#c-kpis').innerHTML=[[brl(sum(()=>true)),'emitido'],[brl(sum(i=>i.pago)),'recebido'],[brl(sum(i=>stOf(i)==='aberto')),'a vencer'],[brl(sum(i=>stOf(i)==='vencido')),'vencido']].map(([b,s])=>`<div class="card kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  const L=S.inv.filter(i=>!f||stOf(i)===f).sort((a,b)=>a.venc<b.venc?-1:1);
+  const lab={pago:['Paga','var(--ok)'],vencido:['Vencida','var(--bad)'],aberto:['Em aberto','var(--wa)']};
+  $('#c-tb').innerHTML=L.map(i=>{const s=stOf(i);return `<tr><td>${esc(i.id)}</td><td>${esc(i.titular)}</td><td>${esc(i.ref)}</td><td class="num">${brl(i.valor)}</td><td class="num">${br(i.venc)}</td><td><span class="pill" style="color:${lab[s][1]}">${lab[s][0]}</span></td><td>${i.pago?'':`<button class="sm" data-pay="${esc(i.id)}">Registrar pagamento</button>`}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">Nenhuma fatura.</td></tr>';
+}
+$('#c-tb').addEventListener('click',e=>{const id=e.target.dataset.pay;if(!id)return;const i=S.inv.find(x=>x.id===id);i.pago=true;log(`Pagamento registrado: ${i.id} (${brl(i.valor)})`);vCob()});
+$('#c-gen').onclick=()=>{const y=new Date().getFullYear()+1,ref='Funcionamento '+y;let n=0;
+  S.stations.forEach(s=>{if(!S.inv.some(i=>i.est===s.id&&i.ref===ref)){S.inv.push({id:'F-'+S.seq.f++,titular:s.titular,est:s.id,ref,valor:fee(s),venc:y+'-03-31',pago:false});n++}});
+  log(n?`${n} cobranças do ciclo ${y} geradas`:`Ciclo ${y} já estava gerado`);vCob()};
+$('#reset').onclick=()=>{S=seed();preview=null;sel=null;hidden.clear();dirty=true;save();location.hash='painel';render()};
+
+/* ---------- rotas ---------- */
+const V=['painel','banco','rede','mapa','licencas','planejamento','frequencias','cobranca'];
+function render(){const r=V.includes(location.hash.slice(1))?location.hash.slice(1):'painel';
+  V.forEach(v=>$('#v-'+v).hidden=v!==r);document.querySelectorAll('#nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+r));
+  if(r==='painel')vPainel();if(r==='licencas')vLic();if(r==='planejamento'){if(preview)sel=preview;planR()}if(r==='frequencias')vFreq();if(r==='cobranca')vCob();if(window.RD)window.RD.show(r)}
+window.RADIAR_RENDER=render;
+addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
+render();
+}
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='radiar-rede-v1',rad=Math.PI/180,RT=6371;
+const TYPES=['FM','FM-Existente','TV','TV-Existente','AM-Diurno','AM-Noturno','Box'];
+const HUES=['#ff4f00','#2f7de1','#18a06b','#c43ac9','#d9a400','#00a3b4','#e2335b','#7a5cff','#6b8e23','#b05a1e'];
+const COLS=[['onoff','onoff','n'],['tipo','tipo','t'],['resultado','resultado','t'],['mun','Município','t'],['uf','uf','t'],['dist','distância','n','km'],['canal','canal','n'],['dec','dec','t'],['freq','freq','n','MHz'],['serv','serviço','t'],['mod','mod','t'],['alt','alt. antena','n','m'],['az','Azimute da Antena','n','deg'],['inc','Inclinação da Antena','n','deg'],['source','source','t'],['status','status','t'],['classe','classe','t'],['erp','erp','n','kW'],['lat','latitude','ll'],['lon','longitude','ll'],['sob','Sobreposição (EP | PE)','t'],['ent','entidade','t'],['elev','elevação','n','m'],['ant','antena','ant'],['dfs','dfs','n','dBu'],['delay','Launch Delay','n','µs'],['drange','d_range','n','km'],['fase','fase','t'],['carater','caráter','t'],['matriz','matriz','t'],['hmnt','hmnt','n','m'],['fdev','fdev','n','kHz'],['idpb','IdtPlanoBasico','t'],['codmun','Código Município','t'],['pais','país','t'],['dbid','dbid','t'],['prange','p_range','n','km'],['uid','uid','ro']];
+const PAT={omni:{n:'Omnidirecional',f:()=>1},card:{n:'Cardioide',f:a=>Math.max(.1,(1+Math.cos(a))/2)},pan:{n:'Painel 90°',f:a=>Math.max(.1,Math.abs(Math.cos(a/2))**4.4)},bid:{n:'Bidirecional',f:a=>Math.max(.1,Math.abs(Math.cos(a)))}};
+const uid=()=>Date.now().toString(16).slice(-9)+Math.random().toString(16).slice(2,6);
+
+/* ---- coordenadas ---- */
+function parseLL(v){if(typeof v==='number')return v;v=String(v??'').trim();if(!v)return NaN;const neg=/[SWOsWo]\s*$/.test(v)||/^[SWOswo]/.test(v);
+  const n=v.replace(/,/g,'.').replace(/[^\d.\-\s]/g,' ').trim().split(/\s+/).map(Number);if(n.some(isNaN))return NaN;
+  const sg=(n[0]<0||neg)?-1:1;return sg*(Math.abs(n[0])+(n[1]||0)/60+(n[2]||0)/3600)}
+function dms(v,lat){if(v===''||v==null||isNaN(v))return '';const h=lat?(v<0?'S':'N'):(v<0?'W':'E');let a=Math.abs(v),d=Math.floor(a),m=Math.floor((a-d)*60),s=((a-d)*60-m)*60;
+  if(s>=59.995){s=0;m++}if(m>=60){m=0;d++}return `${d}° ${String(m).padStart(2,'0')}' ${s.toFixed(2).padStart(5,'0')}" ${h}`}
+function hav(a1,o1,a2,o2){const dA=(a2-a1)*rad,dO=(o2-o1)*rad,x=Math.sin(dA/2)**2+Math.cos(a1*rad)*Math.cos(a2*rad)*Math.sin(dO/2)**2;return 2*RT*Math.asin(Math.min(1,Math.sqrt(x)))}
+function brg(a1,o1,a2,o2){const y=Math.sin((o2-o1)*rad)*Math.cos(a2*rad),x=Math.cos(a1*rad)*Math.sin(a2*rad)-Math.sin(a1*rad)*Math.cos(a2*rad)*Math.cos((o2-o1)*rad);return (Math.atan2(y,x)/rad+360)%360}
+function dest(a,o,b,d){const dr=d/RT,a1=a*rad,b1=b*rad,a2=Math.asin(Math.sin(a1)*Math.cos(dr)+Math.cos(a1)*Math.sin(dr)*Math.cos(b1));
+  return [a2/rad,o+Math.atan2(Math.sin(b1)*Math.sin(dr)*Math.cos(a1),Math.cos(dr)-Math.sin(a1)*Math.sin(a2))/rad]}
+
+/* ---- canal / frequência ---- */
+function ch2f(tp,c){c=+c;if(!c)return '';if(tp.startsWith('FM'))return +(87.9+(c-200)*.2).toFixed(1);
+  if(tp.startsWith('TV'))return c<=4?57+(c-2)*6:c<=6?79+(c-5)*6:c<=13?177+(c-7)*6:473+(c-14)*6;if(tp.startsWith('AM'))return c/1000;return ''}
+function f2ch(tp,f){f=+f;if(!f)return '';if(tp.startsWith('FM'))return Math.round((f-87.9)/.2)+200;if(tp.startsWith('AM'))return Math.round(f*1000);
+  if(tp.startsWith('TV')){let b=2;for(let c=2;c<=69;c++)if(Math.abs(ch2f(tp,c)-f)<Math.abs(ch2f(tp,b)-f))b=c;return b}return ''}
+const CHS=tp=>tp.startsWith('FM')?Array.from({length:100},(_,i)=>201+i):tp.startsWith('TV')?Array.from({length:38},(_,i)=>14+i).filter(c=>c!==37):tp.startsWith('AM')?Array.from({length:117},(_,i)=>540+i*10):[];
+
+/* ---- propagação (simplificada) ---- */
+const heff=o=>Math.max(3,(+o.alt||0)+Math.max(0,(+o.elev||0)-(+o.hmnt||0)));
+function Efield(o,d,rel){d=Math.max(.05,d);const P=Math.max(1e-7,+o.erp||0),h=heff(o),dh=4.12*(Math.sqrt(h)+Math.sqrt(10));
+  const Lx=o.tipo.startsWith('AM')?.15*d:(d<=dh?15*d/dh:15+(d-dh));
+  return 106.92+10*Math.log10(P)-20*Math.log10(d)-Lx+20*Math.log10((PAT[o.pad]||PAT.omni).f(rel*rad))}
+const Eat=(o,la,lo)=>Efield(o,hav(o.lat,o.lon,la,lo),brg(o.lat,o.lon,la,lo)-(+o.az||0));
+function contour(o,lvl){lvl=lvl??+o.dfs;const pts=[];if(o.tipo==='Box'||!isFinite(lvl))return pts;
+  for(let a=0;a<360;a+=5){let lo=.05,hi=1500;const rel=a-(+o.az||0);if(Efield(o,lo,rel)<lvl){pts.push([o.lat,o.lon,0]);continue}
+    for(let i=0;i<36;i++){const m=(lo+hi)/2;Efield(o,m,rel)>lvl?lo=m:hi=m}const p=dest(o.lat,o.lon,a,lo);pts.push([p[0],p[1],lo])}return pts}
+function PR(v,i){const df=Math.abs((+v.freq)-(+i.freq));
+  if(v.tipo.startsWith('TV')&&i.tipo.startsWith('TV')){const dc=Math.abs(v.canal-i.canal),dg=v.mod!=='A';return dc===0?(dg?15:45):dc===1?(dg?-28:-6):null}
+  if(v.tipo.startsWith('FM')&&i.tipo.startsWith('FM')){const k=Math.round(df/.2);return Math.abs(df-k*.2)<.01?([37,7,-7,-20][k]??null):null}
+  if(v.tipo.startsWith('AM')&&i.tipo.startsWith('AM')){const k=Math.round(df*100);return [26,0][k]??null}return null}
+const tipoInt=(v,i)=>{const pr=PR(v,i);return pr==null?'':(+v.canal===+i.canal?'Co‑canal':'Adjacente')};
+function polyArea(pts,o){let A=0;const P=pts.map(p=>[(p[1]-o.lon)*111.32*Math.cos(o.lat*rad),(p[0]-o.lat)*110.57]);for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];A+=a[0]*b[1]-b[0]*a[1]}return Math.abs(A)/2}
+function inPoly(la,lo,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const[a1,o1]=pts[i],[a2,o2]=pts[j];if((a1>la)!==(a2>la)&&lo<(o2-o1)*(la-a1)/(a2-a1)+o1)c=!c}return c}
+
+/* ---- dados ---- */
+function seed(){
+  const base={onoff:1,dist:'',dec:'',source:'',status:'',sob:'',elev:'',delay:0,drange:0,fase:'',carater:'',idpb:'',pais:'BRA',dbid:'',fdev:0};
+  const tv=[{...base,tipo:'TV',resultado:'Estação A',mun:'Cidade Exemplo',uf:'MG',canal:50,freq:689,serv:'RTVD',mod:'D',alt:15.5,az:150,inc:5,classe:'E',erp:.2816,lat:parseLL(`21 50 00.00 S`),lon:parseLL(`44 40 00.00 W`),ent:'EXEMPLO',ant:'Painel genérico 2 faces',pad:'card',dfs:51,matriz:'D_Assis',hmnt:10,codmun:'',prange:14,uid:'ex0000000001'},
+    {...base,tipo:'TV',resultado:'Estação A (novo local)',mun:'Cidade Exemplo',uf:'MG',canal:50,freq:689,serv:'RTVD',mod:'D',alt:10,az:150,inc:5,classe:'E',erp:.2816,lat:parseLL(`22 02 00.00 S`),lon:parseLL(`44 36 00.00 W`),ent:'EXEMPLO',ant:'Painel genérico 2 faces',pad:'card',dfs:51,matriz:'D_Assis',hmnt:10,codmun:'',prange:14,uid:'ex0000000002'}];
+  const fm=[['Itajubá',-22.4256,-45.4528,224,3,'B1','Rádio Exemplo A','3132404'],['Pouso Alegre',-22.23,-45.9364,224,5,'A4','Rádio Exemplo B','3152501'],['Santa Rita do Sapucaí',-22.2522,-45.7036,226,1,'C','Rádio Exemplo C','3159605'],['Cristina',-22.2081,-45.2672,251,.3,'C','Rádio Exemplo D','3120102']]
+    .map(([m,la,lo,c,e,cl,en,cm])=>({...base,tipo:'FM',resultado:m,mun:m,uf:'MG',canal:c,freq:ch2f('FM',c),serv:'FM',mod:'A',alt:40,az:0,inc:0,classe:cl,erp:e,lat:la,lon:lo,ent:en,ant:'Omni genérica',pad:'omni',dfs:66,matriz:'',hmnt:0,codmun:cm,prange:'',fdev:75,uid:uid()}));
+  const a={id:'n1',nome:'Exemplo_TV',objs:tv,plot:tv.map(o=>o.uid)},b={id:'n2',nome:'Exemplo_FM_Sul_de_Minas',objs:fm,plot:fm.map(o=>o.uid)};
+  return {nets:[a,b],cur:'n1'};
+}
+let D;try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!D||!D.nets)D=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}};
+const net=()=>D.nets.find(n=>n.id===D.cur)||D.nets[0];
+let tp='TV',page=0,sel=new Set();const PG=25;
+{const n=net();const t=TYPES.find(t=>n.objs.some(o=>o.tipo===t));if(t)tp=t}
+const objs=()=>net().objs.filter(o=>o.tipo===tp);
+const selected=()=>net().objs.filter(o=>sel.has(o.uid));
+const colorOf=o=>HUES[net().objs.indexOf(o)%HUES.length];
+const fmtNum=v=>typeof v==='number'?+v.toFixed(4)+'':v;
+function cell(o,c){const v=o[c[0]];if(v===''||v==null)return '';
+  if(c[2]==='ll')return dms(v,c[0]==='lat');
+  if(c[0]==='ant')return esc(v)+(o.pad&&o.pad!=='omni'?` <span class="mu">(${PAT[o.pad].n})</span>`:'');
+  if(c[0]==='freq'&&o.tipo.startsWith('AM'))return Math.round(v*1000)+' kHz';
+  return esc(fmtNum(v))+(c[3]?' '+c[3]:'')}
+
+/* ---- diálogo ---- */
+function dlg(title,html,mount){const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="row" style="justify-content:space-between;align-items:center"><h2>${esc(title)}</h2><button class="sm" data-x>Fechar</button></div><div class="body" style="margin-top:14px"></div></div>`;
+  ov.querySelector('.body').innerHTML=html;document.body.append(ov);const close=()=>ov.remove();
+  ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-x]'))close()});ov.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+  mount&&mount(ov.querySelector('.body'),close);(ov.querySelector('.body input,.body select,.body button')||ov.querySelector('[data-x]')).focus();return close}
+const need=(n=1)=>{const s=selected();if(s.length<n){dlg('Seleção necessária',`<p>Selecione ${n===1?'pelo menos um objeto':'pelo menos '+n+' objetos'} na tabela primeiro.</p>`);return null}return s};
+const after=()=>{save();rede();if(!$('#v-mapa').hidden)drawMap()};
+
+/* ---- tabela ---- */
+function rede(){
+  const n=net();hdr();
+  $('#rd-tp').innerHTML=TYPES.map(t=>`<option value="${t}">${t} [${n.objs.filter(o=>o.tipo===t).length}]</option>`).join('');$('#rd-tp').value=tp;
+  const L=objs(),pages=Math.max(1,Math.ceil(L.length/PG));page=Math.min(page,pages-1);
+  $('#rd-th').innerHTML=`<tr><th>#</th>${COLS.map(c=>`<th>${esc(c[1])}</th>`).join('')}</tr>`;
+  $('#rd-tb').innerHTML=L.slice(page*PG,page*PG+PG).map((o,i)=>`<tr data-u="${esc(o.uid)}" class="${sel.has(o.uid)?'on':''} ${+o.onoff?'':'off'}"><td class="num">${page*PG+i+1}</td>${COLS.map(c=>`<td>${cell(o,c)}</td>`).join('')}</tr>`).join('')
+    ||`<tr><td colspan="${COLS.length+1}" class="mu" style="padding:24px">Nenhum objeto ${esc(tp)} nesta rede. Use “Adicionar/Ver/Editar objeto” ou “Importar CSV”.</td></tr>`;
+  $('#rd-info').textContent=`${L.length} objeto(s) · página ${page+1} de ${pages} · ${selected().length} selecionado(s) na rede`;
+}
+$('#rd-tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-u]');if(!tr)return;const u=tr.dataset.u;sel.has(u)?sel.delete(u):sel.add(u);const on=sel.has(u);tr.classList.toggle('on',on);
+  $('#rd-info').textContent=$('#rd-info').textContent.replace(/\d+ selecionado/,selected().length+' selecionado')});
+$('#rd-tb').addEventListener('dblclick',e=>{const tr=e.target.closest('tr[data-u]');if(!tr)return;sel=new Set([tr.dataset.u]);rede();editObj(net().objs.find(o=>o.uid===tr.dataset.u))});
+$('#rd-tp').onchange=e=>{tp=e.target.value;page=0;rede()};
+$('#rd-prev').onclick=()=>{page=Math.max(0,page-1);rede()};$('#rd-next').onclick=()=>{page++;rede()};
+$('#rd-all').onclick=()=>{objs().forEach(o=>sel.add(o.uid));rede()};$('#rd-none').onclick=()=>{sel.clear();rede()};
+$('#rd-tg').onclick=()=>$('#rd-wrap').classList.toggle('closed');
+const hdr=()=>{$('#hd-net').textContent='Rede atual: '+net().nome};
+const switchNet=id=>{D.cur=id;sel.clear();page=0;V=null;const t=TYPES.find(t=>net().objs.some(o=>o.tipo===t));if(t)tp=t;save();hdr();rede();if(!$('#v-mapa').hidden){fitTo=shown();drawMap()}};
+$('#hd-net').onclick=()=>dlg('Selecionar rede',`<div class="grid" style="margin-top:0"><table><thead><tr><th>Rede</th><th>Objetos</th><th></th></tr></thead><tbody>${D.nets.map(n=>`<tr data-n="${esc(n.id)}" class="${n.id===D.cur?'on':''}"><td>${esc(n.nome)}</td><td class="num">${n.objs.length}</td><td>${n.id===D.cur?'atual':'<button class="sm">Abrir</button>'}</td></tr>`).join('')}</tbody></table></div>
+  <form class="row" id="nn" style="margin-top:16px"><label style="flex:1 1 220px">Nova rede<input name="n" placeholder="Nome da rede" required></label><button class="pri">Criar</button></form>
+  <form class="row" id="rn" style="margin-top:10px"><label style="flex:1 1 220px">Renomear a rede atual<input name="n" value="${esc(net().nome)}" required></label><button>Renomear</button></form>`,(b,c)=>{
+  b.querySelector('tbody').onclick=e=>{const tr=e.target.closest('tr[data-n]');if(tr&&tr.dataset.n!==D.cur){c();switchNet(tr.dataset.n)}};
+  b.querySelector('#nn').onsubmit=e=>{e.preventDefault();const id='n'+uid();D.nets.push({id,nome:new FormData(e.target).get('n'),objs:[],plot:[]});c();switchNet(id)};
+  b.querySelector('#rn').onsubmit=e=>{e.preventDefault();net().nome=new FormData(e.target).get('n');save();hdr();c()}});
+
+/* ---- formulário do objeto ---- */
+function polarSVG(fn,rot,vert){const pts=[];for(let a=0;a<=360;a+=4){const r=58*fn(a*rad),t=(vert?a:a+rot-90)*rad;pts.push(`${(75+r*Math.cos(t)).toFixed(1)},${(75+r*Math.sin(t)).toFixed(1)}`)}
+  return `<svg viewBox="0 0 150 150" role="img" aria-label="${vert?'Diagrama vertical':'Diagrama horizontal'}">${[58,39,19].map(r=>`<circle cx="75" cy="75" r="${r}" fill="none" stroke="var(--ln)"/>`).join('')}${[0,45,90,135].map(a=>`<line x1="${75+58*Math.cos(a*rad)}" y1="${75+58*Math.sin(a*rad)}" x2="${75-58*Math.cos(a*rad)}" y2="${75-58*Math.sin(a*rad)}" stroke="var(--ln)"/>`).join('')}<polygon points="${pts.join(' ')}" fill="color-mix(in srgb,var(--acc) 25%,transparent)" stroke="var(--acc)" stroke-width="1.5"/><text x="75" y="12" text-anchor="middle" font-size="10" fill="var(--mu)">${vert?'':'N'}</text></svg>`}
+function antBlock(pad,az,inc){const f=PAT[pad]||PAT.omni,sinc=x=>x===0?1:Math.abs(Math.sin(Math.PI*x)/(Math.PI*x));
+  return `<div class="polar">${polarSVG(a=>f.f(a),+az||0)}${f.v?polarSVG(f.v,0,1):polarSVG(a=>{let e=a/rad;if(e>180)e-=360;return Math.max(.04,Math.abs(e)>90?.06:sinc((e-(+inc||0))/9))},0,1)}</div><p class="sm-t mu" style="margin:2px 0 4px">H: ${esc(f.n)}, az ${+az||0}° · V: ilustrativo, incl. ${+inc||0}°</p>`}
+function editObj(o,preset){const isNew=!o;o=o||{onoff:1,tipo:tp,pais:'BRA',mod:tp.startsWith('TV')?'D':'A',alt:30,az:0,inc:0,pad:'omni',dfs:tp.startsWith('TV')?51:tp.startsWith('FM')?66:'',delay:0,drange:0,fdev:0,...preset};
+  const inp=c=>{const v=o[c[0]]??'';
+    if(c[0]==='tipo')return `<select name="tipo">${TYPES.map(t=>`<option ${t===o.tipo?'selected':''}>${t}</option>`).join('')}</select>`;
+    if(c[0]==='onoff')return `<select name="onoff"><option value="1">1 (ativo)</option><option value="0" ${+v?'':'selected'}>0 (desativado)</option></select>`;
+    if(c[0]==='mod')return `<select name="mod"><option value="D">D (digital)</option><option value="A" ${v==='A'?'selected':''}>A (analógico)</option></select>`;
+    if(c[2]==='ll')return `<input name="${c[0]}" value="${esc(dms(v,c[0]==='lat'))}" placeholder="22 34 52.00 S ou -22.5811" required>`;
+    return `<div class="u"><input name="${c[0]}" ${c[2]==='n'?'inputmode="decimal"':''} value="${esc(c[0]==='freq'&&o.tipo?.startsWith('AM')&&v!==''?Math.round(v*1000):v)}">${c[3]?`<span>${c[0]==='freq'&&o.tipo?.startsWith('AM')?'kHz':c[3]}</span>`:''}</div>`};
+  const FL={freq:'Frequência',status:'estado'};
+  const rows=COLS.filter(c=>c[2]!=='ro').map(c=>c[0]==='ant'
+    ?`<tr><td>antena</td><td><input name="ant" value="${esc(o.ant||'')}" placeholder="arquivo/modelo da antena"><div class="u"><select name="pad" aria-label="Diagrama horizontal">${patOpts(o.pad)}</select></div><div id="ant-v"></div></td></tr>`
+    :`<tr><td>${esc(FL[c[0]]||c[1])}</td><td>${inp(c)}</td></tr>`).join('');
+  const html=`<form id="of"><div class="row" style="align-items:center;margin-bottom:12px"><button class="pri">${isNew?'Adicionar Objeto':'Salvar'}</button>${isNew?'':'<button type="button" id="of-dup">Salvar como Novo</button>'}<button type="button" data-x>Cancelar</button><span class="sm-t" id="of-msg"></span></div>
+   <table class="ptab"><thead><tr><th colspan="2">Informação do Objeto</th></tr></thead><tbody>${rows}${isNew?'':`<tr><td>uid</td><td class="mu">${esc(o.uid)}</td></tr>`}</tbody></table></form>`;
+  dlg(isNew?o.tipo:`${o.tipo} — ${o.resultado||o.mun||o.uid}`,html,(b,close)=>{const f=b.querySelector('#of'),g=k=>f.elements[k];
+    const redraw=()=>b.querySelector('#ant-v').innerHTML=antBlock(g('pad').value,g('az').value,g('inc').value);redraw();
+    ['pad','az','inc'].forEach(k=>g(k).addEventListener('input',redraw));
+    g('canal').addEventListener('input',()=>{const fv=ch2f(g('tipo').value,g('canal').value);if(fv!=='')g('freq').value=g('tipo').value.startsWith('AM')?g('canal').value:fv});
+    g('freq').addEventListener('input',()=>{const t=g('tipo').value,fv=t.startsWith('AM')?g('freq').value/1000:g('freq').value;const c=f2ch(t,fv);if(c!=='')g('canal').value=c});
+    const read=()=>{const r={};for(const c of COLS){if(c[2]==='ro')continue;let v=f.elements[c[0]]?.value??'';
+        if(c[2]==='ll'){v=parseLL(v);if(!isFinite(v)){b.querySelector('#of-msg').innerHTML=`<span class="bad">${c[1]} inválida.</span>`;return null}}
+        else if(c[2]==='n'&&v!==''){v=+String(v).replace(',','.');if(isNaN(v)){b.querySelector('#of-msg').innerHTML=`<span class="bad">${esc(c[1])}: número inválido.</span>`;return null}}
+        r[c[0]]=v}
+      if(r.tipo.startsWith('AM')&&r.freq!=='')r.freq=r.freq/1000;r.pad=g('pad').value;r.onoff=+r.onoff;return r};
+    f.onsubmit=e=>{e.preventDefault();const r=read();if(!r)return;if(isNew){r.uid=uid();net().objs.push(r);sel=new Set([r.uid]);tp=r.tipo}else Object.assign(o,r);close();after()};
+    b.querySelector('#of-dup')?.addEventListener('click',()=>{const r=read();if(!r)return;r.uid=uid();net().objs.push(r);sel=new Set([r.uid]);close();after()});
+  })}
+
+/* ---- ações ---- */
+const tbl=(h,rows)=>`<div class="scroll"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${h.length}" class="mu">Nada a mostrar.</td></tr>`}</tbody></table></div>`;
+const nm=o=>esc(`${o.tipo} ${o.resultado||o.mun||''} (ch ${o.canal||'–'})`);
+function viabRun(v,others,skip){const ct=contour(v),out=[];
+  for(const i of others){if(i===v||!+i.onoff)continue;if(skip&&i.ent&&i.ent===v.ent&&+i.canal===+v.canal)continue;const pr=PR(v,i);if(pr==null)continue;
+    let w=1e9,wa=0;ct.forEach((p,k)=>{const m=(+v.dfs-Eat(i,p[0],p[1]))-pr;if(m<w){w=m;wa=k*5}});out.push({v,i,pr,w,wa})}return out}
+const ACT={
+ 'Adicionar/Ver/Editar objeto':()=>{const s=selected();s.length===1?editObj(s[0]):editObj(null)},
+ 'Modificar objetos selecionados':()=>{const s=need();if(!s)return;dlg(`Modificar ${s.length} objeto(s)`,`<form class="row"><label style="flex:1 1 200px">Campo<select name="k">${COLS.filter(c=>!['ro','ll'].includes(c[2])).map(c=>`<option value="${c[0]}">${esc(c[1])}</option>`).join('')}</select></label><label style="flex:1 1 200px">Novo valor<input name="v"></label><button class="pri">Aplicar</button></form>`,(b,c)=>b.querySelector('form').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target),k=fd.get('k'),col=COLS.find(x=>x[0]===k);let v=fd.get('v');if(col[2]==='n'&&v!=='')v=+v.replace(',','.');s.forEach(o=>{o[k]=v;if(k==='canal')o.freq=ch2f(o.tipo,v)});c();after()})},
+ 'Deletar objetos selecionados':()=>{const s=need();if(!s)return;dlg('Deletar objetos',`<p>Remover ${s.length} objeto(s) da rede <b>${esc(net().nome)}</b>? Não dá para desfazer.</p><button class="pri" id="ok">Deletar</button>`,(b,c)=>b.querySelector('#ok').onclick=()=>{net().objs=net().objs.filter(o=>!sel.has(o.uid));sel.clear();c();after()})},
+ 'Deletar todos objetos':()=>dlg('Deletar todos',`<p>Remover <b>todos os ${net().objs.length}</b> objetos da rede ${esc(net().nome)}? Não dá para desfazer.</p><button class="pri" id="ok">Deletar todos</button>`,(b,c)=>b.querySelector('#ok').onclick=()=>{net().objs=[];net().plot=[];sel.clear();c();after()}),
+ 'Mapear objetos selecionados':()=>{const s=need();if(!s)return;s.forEach(o=>{if(!net().plot.includes(o.uid))net().plot.push(o.uid)});save();fitTo=s;location.hash='mapa'},
+ 'Converter objetos selecionados':()=>{const s=need();if(!s)return;s.forEach(o=>{o.tipo=o.tipo.endsWith('-Existente')?o.tipo.replace('-Existente',''):(['FM','TV'].includes(o.tipo)?o.tipo+'-Existente':o.tipo==='AM-Diurno'?'AM-Noturno':o.tipo==='AM-Noturno'?'AM-Diurno':o.tipo)});after()},
+ '-':0,
+ 'Ativar/Desativar canal (on/off)':()=>{const s=need();if(!s)return;s.forEach(o=>o.onoff=+o.onoff?0:1);after()},
+ 'Limpar contorno':()=>{const s=selected();net().plot=s.length?net().plot.filter(u=>!sel.has(u)):[];after();dlg('Contornos',`<p>${s.length?'Contornos dos selecionados removidos do mapa.':'Todos os contornos removidos do mapa.'}</p>`)},
+ '--':0,
+ 'Ajustar ERP/HTx':()=>{const s=need();if(!s)return;dlg('Ajustar ERP para um raio-alvo',`<p class="note">Calcula a ERP que faz o raio médio do contorno de serviço (dfs) atingir a distância desejada. Padrão: o p_range de cada objeto.</p><form class="row"><label>Raio-alvo (km, vazio = p_range)<input name="d" inputmode="decimal"></label><button class="pri">Calcular</button></form><div id="r" style="margin-top:12px"></div>`,(b)=>{let res=[];b.querySelector('form').onsubmit=e=>{e.preventDefault();const dv=+new FormData(e.target).get('d')||0;
+   res=s.map(o=>{const tgt=dv||+o.prange;if(!tgt||o.tipo==='Box')return {o,tgt,erp:null};let lo=-7,hi=4;for(let i=0;i<40;i++){const m=(lo+hi)/2,t={...o,erp:10**m},c=contour(t),r=c.reduce((a,p)=>a+p[2],0)/c.length;r<tgt?lo=m:hi=m}return {o,tgt,erp:10**lo}});
+   b.querySelector('#r').innerHTML=tbl(['Objeto','Raio-alvo','ERP atual','ERP calculada'],res.map(x=>`<tr><td>${nm(x.o)}</td><td class="num">${x.tgt||'–'} km</td><td class="num">${fmtNum(+x.o.erp)} kW</td><td class="num">${x.erp==null?'sem alvo':x.erp.toFixed(4)+' kW'}</td></tr>`))+'<button class="pri" id="ap" style="margin-top:10px">Aplicar ERPs calculadas</button>';
+   b.querySelector('#ap').onclick=()=>{res.forEach(x=>{if(x.erp!=null)x.o.erp=+x.erp.toFixed(4)});after();b.querySelector('#ap').replaceWith(Object.assign(document.createElement('p'),{className:'ok',textContent:'ERPs aplicadas.'}))}}})},
+ 'Analisar viabilidade':()=>{const s=need();if(!s)return;const run=skip=>{const L=net().objs;let r=[];s.forEach(v=>{r=r.concat(viabRun(v,L,skip));L.filter(i=>i!==v&&!sel.has(i.uid)&&+i.onoff).forEach(i=>{r=r.concat(viabRun(i,[v],skip))})});return r};
+   const show=(b,skip)=>{const r=run(skip);b.querySelector('#r').innerHTML=`<p><b class="${r.some(x=>x.w<0)?'bad':'ok'}">${r.filter(x=>x.w<0).length} caso(s) de interferência em ${r.length} par(es) analisado(s)</b></p>`+tbl(['Vítima','Interferente','Tipo','Relação exigida','Pior margem','Azimute','Resultado'],r.sort((a,b)=>a.w-b.w).map(x=>`<tr><td>${nm(x.v)}</td><td>${nm(x.i)}</td><td>${tipoInt(x.v,x.i)}</td><td class="num">${x.pr} dB</td><td class="num">${x.w.toFixed(1)} dB</td><td class="num">${x.wa}°</td><td class="${x.w<0?'bad':'ok'}">${x.w<0?'Interferência':'Viável'}</td></tr>`))};
+   dlg('Análise de viabilidade',`<p class="note">Para cada par co‑canal ou adjacente, compara o campo do interferente com o dfs da vítima em 72 pontos do contorno protegido. Relações de proteção de referência: TV digital co‑canal 15 dB, adjacente −28 dB; FM co‑canal 37 dB, ±200 kHz 7 dB.</p><label class="ck" style="padding:0"><input type="checkbox" id="sk" checked>Ignorar objetos da mesma entidade no mesmo canal (mesma emissora / SFN)</label><div id="r" style="margin-top:12px"></div>`,b=>{show(b,true);b.querySelector('#sk').onchange=e=>show(b,e.target.checked)})},
+ 'Plotar contorno':()=>{const s=need();if(!s)return;s.forEach(o=>{if(!net().plot.includes(o.uid))net().plot.push(o.uid)});save();fitTo=s;location.hash='mapa'},
+ 'Buscar canal':()=>{const s=need();if(!s)return;const o=s[0];const chs=CHS(o.tipo);if(!chs.length){dlg('Buscar canal','<p>Tipo sem canalização.</p>');return}
+   const others=net().objs.filter(i=>i!==o&&+i.onoff);const res=chs.map(c=>{const t={...o,canal:c,freq:ch2f(o.tipo,c)};let w=1e9,why='';
+     for(const x of [...viabRun(t,others,false),...others.flatMap(i=>viabRun(i,[t],false))]){if(x.w<w){w=x.w;why=`${tipoInt(x.v,x.i)} com ${x.v===t?x.i.resultado||x.i.mun:x.v.resultado||x.v.mun}`}}return {c,w,why}});
+   const free=res.filter(x=>x.w>=0);
+   dlg(`Buscar canal para ${o.resultado||o.mun}`,`<p><b class="${free.length?'ok':'bad'}">${free.length} de ${res.length} canais livres</b> considerando os ${others.length} objetos ativos da rede.</p><div class="chips">${res.map(x=>`<button class="${x.w>=0?'free':'blk'}" data-c="${x.c}" title="${esc(x.w<1e8?x.why+' · margem '+x.w.toFixed(1)+' dB':'sem interferentes')}">${o.tipo.startsWith('AM')?x.c:x.c}</button>`).join('')}</div><p id="cm" class="sm-t" style="margin-top:12px">Passe o mouse ou toque num canal para ver o motivo; toque num canal livre para aplicá‑lo.</p>`,(b,c)=>b.querySelector('.chips').addEventListener('click',e=>{const bt=e.target.closest('button');if(!bt)return;const x=res.find(r=>r.c===+bt.dataset.c);
+     if(x.w<0){b.querySelector('#cm').innerHTML=`<span class="bad">Canal ${x.c}: ${esc(x.why)} (margem ${x.w.toFixed(1)} dB)</span>`;return}
+     b.querySelector('#cm').innerHTML=`Canal ${x.c} (${ch2f(o.tipo,x.c)} MHz) está livre. <button class="sm pri" id="ap">Aplicar a ${esc(o.resultado||o.mun)}</button>`;b.querySelector('#ap').onclick=()=>{o.canal=x.c;o.freq=ch2f(o.tipo,x.c);c();after()}}))},
+ 'Distância entre canais':()=>{const s=selected().length>1?selected():objs();const r=[];for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const a=s[i],b=s[j];r.push(`<tr><td>${nm(a)}</td><td>${nm(b)}</td><td class="num">${hav(a.lat,a.lon,b.lat,b.lon).toFixed(2)} km</td><td class="num">${brg(a.lat,a.lon,b.lat,b.lon).toFixed(1)}°</td><td class="num">${(+a.canal||0)-(+b.canal||0)}</td><td class="num">${Math.abs(a.freq-b.freq).toFixed(3)} MHz</td></tr>`)}
+   dlg('Distância entre canais',tbl(['Objeto A','Objeto B','Distância','Azimute A→B','Δ canal','Δ frequência'],r))},
+ 'Porcentagem de cobertura':()=>{const s=need(2);if(!s)return;const[a,b]=s;const ov=(x,y)=>{const ct=contour(x);if(!ct.length)return null;const la=ct.map(p=>p[0]),lo=ct.map(p=>p[1]);let n=0,k=0;
+     for(let i=0;i<70;i++)for(let j=0;j<70;j++){const p=Math.min(...la)+(Math.max(...la)-Math.min(...la))*i/69,q=Math.min(...lo)+(Math.max(...lo)-Math.min(...lo))*j/69;if(inPoly(p,q,ct)){n++;if(Eat(y,p,q)>=+y.dfs)k++}}return n?k/n*100:0};
+   const ab=ov(a,b),ba=ov(b,a);dlg('Porcentagem de cobertura (sobreposição)',`<p>Área do contorno de <b>${nm(a)}</b> também coberta por ${nm(b)}: <b>${ab==null?'–':ab.toFixed(1)+'%'}</b></p><p>Área do contorno de <b>${nm(b)}</b> também coberta por ${nm(a)}: <b>${ba==null?'–':ba.toFixed(1)+'%'}</b></p><p class="note">Amostragem em grade de 70 × 70 pontos dentro de cada contorno. Resultado gravado na coluna “Sobreposição (EP | PE)”.</p>`);
+   a.sob=`${ab?.toFixed(0)}% | ${ba?.toFixed(0)}%`;b.sob=`${ba?.toFixed(0)}% | ${ab?.toFixed(0)}%`;after()},
+ 'Relatório de cobertura':()=>{const s=selected().length?selected():objs();dlg('Relatório de cobertura',tbl(['Objeto','dfs','ERP','Raio mín.','Raio médio','Raio máx.','Área','p_range'],s.map(o=>{const c=contour(o);if(!c.length)return `<tr><td>${nm(o)}</td><td colspan="7" class="mu">sem contorno</td></tr>`;const r=c.map(p=>p[2]);
+   return `<tr><td>${nm(o)}</td><td class="num">${o.dfs} dBu</td><td class="num">${fmtNum(+o.erp)} kW</td><td class="num">${Math.min(...r).toFixed(1)} km</td><td class="num">${(r.reduce((a,b)=>a+b,0)/r.length).toFixed(1)} km</td><td class="num">${Math.max(...r).toFixed(1)} km</td><td class="num">${polyArea(c,o).toFixed(0)} km²</td><td class="num">${o.prange?o.prange+' km':'–'}</td></tr>`}))+'<p class="note">Contorno do dfs calculado pelo modelo simplificado deste protótipo, com o diagrama horizontal da antena.</p>')},
+ '---':0,
+ 'Calcular ERP':()=>dlg('Calcular ERP',`<form class="ff" id="ef"><label>Potência do transmissor (kW)<input name="p" inputmode="decimal" value="0.1"></label><label>Ganho da antena (dBd)<input name="g" inputmode="decimal" value="6"></label><label>Perdas de linha e conectores (dB)<input name="l" inputmode="decimal" value="1.5"></label></form><p style="font-size:24px;margin:14px 0" id="ev"></p><button class="pri" id="ap">Aplicar aos ${selected().length} selecionado(s)</button>`,(b,c)=>{const f=b.querySelector('#ef');let e=0;const up=()=>{const p=+f.p.value.replace(',','.'),g=+f.g.value.replace(',','.'),l=+f.l.value.replace(',','.');e=p*10**((g-l)/10);b.querySelector('#ev').textContent=isFinite(e)?`ERP = ${e.toFixed(4)} kW (${(10*Math.log10(e*1000)).toFixed(2)} dBW)`:'—'};f.oninput=up;up();
+   b.querySelector('#ap').onclick=()=>{if(!selected().length)return;selected().forEach(o=>o.erp=+e.toFixed(4));c();after()}}),
+ 'Converter coordenadas':()=>dlg('Converter coordenadas',`<div class="ff"><label>Latitude (decimal ou GMS)<input id="la" value="22 30 00.00 S"></label><label>Longitude (decimal ou GMS)<input id="lo" value="45 00 00.00 W"></label></div><p id="cv2" style="margin-top:12px;font-variant-numeric:tabular-nums"></p>`,b=>{const up=()=>{const a=parseLL(b.querySelector('#la').value),o=parseLL(b.querySelector('#lo').value);b.querySelector('#cv2').innerHTML=isFinite(a)&&isFinite(o)?`Decimal: <b>${a.toFixed(6)}, ${o.toFixed(6)}</b><br>GMS: <b>${dms(a,1)}, ${dms(o,0)}</b>`:'<span class="bad">Coordenada inválida</span>'};b.oninput=up;up()}),
+ '----':0,
+ 'Exportar rede como CSV':()=>{const keys=[...COLS.map(c=>c[0]),'pad'],q=v=>{v=String(v??'');return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+   const txt=[keys.join(','),...net().objs.map(o=>keys.map(k=>q(o[k])).join(','))].join('\n');copyBox('Exportar rede como CSV',txt,'Copie e cole numa planilha ou salve como .csv.')},
+ 'Importar CSV':()=>dlg('Importar CSV',`<p class="note">Cole um CSV com cabeçalho usando os nomes de coluna da exportação (onoff, tipo, resultado, canal, freq, erp, lat, lon…). Latitude e longitude aceitam decimal ou GMS.</p><textarea id="t"></textarea><button class="pri" id="ok" style="margin-top:10px">Importar para ${esc(net().nome)}</button><p id="m"></p>`,(b,c)=>b.querySelector('#ok').onclick=()=>{const rows=csvParse(b.querySelector('#t').value.trim());if(rows.length<2){b.querySelector('#m').innerHTML='<span class="bad">Nada para importar.</span>';return}
+   const h=rows[0].map(x=>x.trim()),lab=Object.fromEntries(COLS.map(c=>[c[1].toLowerCase(),c[0]]));let n=0;
+   rows.slice(1).forEach(r=>{if(!r.some(x=>x.trim()))return;const o={onoff:1,pais:'BRA',pad:'omni'};h.forEach((k,i)=>{const key=COLS.some(c=>c[0]===k)||k==='pad'?k:lab[k.toLowerCase()];if(!key)return;let v=(r[i]??'').trim();const col=COLS.find(c=>c[0]===key);
+     if(col&&col[2]==='ll')v=parseLL(v);else if(col&&col[2]==='n'&&v!==''){const x=+v.replace(',','.').replace(/[^\d.\-eE]/g,'');v=isNaN(x)?v:x}o[key]=v});
+     if(!TYPES.includes(o.tipo))o.tipo=tp;if(!isFinite(o.lat)||!isFinite(o.lon))return;if(!o.uid||net().objs.some(x=>x.uid===o.uid))o.uid=uid();if(o.freq===''||o.freq==null)o.freq=ch2f(o.tipo,o.canal);net().objs.push(o);n++});
+   b.querySelector('#m').innerHTML=`<span class="ok">${n} objeto(s) importado(s).</span>`;after()}),
+ 'Exportar para Google Earth (KML)':()=>{const s=selected().length?selected():net().objs;const x=v=>esc(v);
+   const kml=`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${x(net().nome)}</name>\n`+s.map(o=>`<Placemark><name>${x(o.resultado||o.mun)}</name><description>${x(o.tipo)} canal ${x(o.canal)} ${x(o.freq)} MHz ERP ${x(o.erp)} kW</description><Point><coordinates>${o.lon},${o.lat},0</coordinates></Point></Placemark>\n`+(contour(o).length?`<Placemark><name>${x(o.resultado||o.mun)} contorno ${x(o.dfs)} dBu</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...contour(o),contour(o)[0]].map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n`:'')).join('')+'</Document></kml>';
+   copyBox('Exportar para Google Earth',kml,'Copie, salve como arquivo .kml e abra no Google Earth.')},
+};
+function csvParse(t){const rows=[];let r=[],f='',q=false;const sep=(t.split('\n')[0].match(/;/g)||[]).length>(t.split('\n')[0].match(/,/g)||[]).length?';':',';
+  for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===sep){r.push(f);f=''}else if(c==='\n'){r.push(f);rows.push(r);r=[];f=''}else if(c!=='\r')f+=c}
+  if(f||r.length){r.push(f);rows.push(r)}return rows}
+function copyBox(t,txt,note){dlg(t,`<p class="note">${note}</p><textarea readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="pri" id="cp">Copiar</button><span id="cm" class="sm-t"></span></div>`,b=>b.querySelector('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);b.querySelector('#cm').textContent='Copiado.'}catch(e){b.querySelector('textarea').select();b.querySelector('#cm').textContent='Selecionei o texto: use Ctrl+C.'}})}
+const MENU=[['Adicionar/Ver/Editar Objeto','Adicionar/Ver/Editar objeto'],['Modificar Objetos Selecionados','Modificar objetos selecionados'],['Deletar Objetos Selecionados','Deletar objetos selecionados'],['Deletar Todos Objetos','Deletar todos objetos'],['Mapear Objetos Selecionados','Mapear objetos selecionados'],['Converter Objetos Selecionados','Converter objetos selecionados'],0,
+ ['Ativar/Desativar','Ativar/Desativar canal (on/off)'],['Limpar contorno','Limpar contorno'],0,
+ ['Importar Plano Básico'],['Ajustar ERP/HTx','Ajustar ERP/HTx'],['Analisar Viabilidade','Analisar viabilidade'],['Plotar Contorno','Plotar contorno'],['Analisar Instalação'],['Calcular Deygout-Assis'],['Mapear Interferência'],['Buscar Canal','Buscar canal'],['distância da Fronteira'],['distância entre Canais','Distância entre canais'],['Porcentagem de Cobertura','Porcentagem de cobertura'],['Limitar Contorno Protegido'],['Relatório de Cobertura','Relatório de cobertura'],0,
+ ['Perfil do Terreno - ITM-1.2.2'],['Perfil do Terreno - ITU-452'],['Calcular Contornos','Calcular contornos'],['Run ITU-RP1812 Path Loss Matrix'],['Calcular ITU-R P1546'],['Calculate Longley-Rice Path Loss'],['Downlink (dBu)'],['Downlink (dBm)'],['Uplink (dBm)'],0,
+ ['Atualizar elevação'],['Calcular HMNT'],['Atualizar elevação e HMNT'],['Calcular ERP','Calcular ERP'],['Converter Coordenadas','Converter coordenadas'],['Relatórios','Relatório de cobertura'],['Minhas Antenas','Minhas antenas'],['Criar Antena','Criar antena'],0,
+ ['Exportar rede como CSV','Exportar rede como CSV'],['Importar rede de CSV','Importar CSV'],['Exportar Predição como SHP'],['Exporte para GoogleEarth','Exportar para Google Earth (KML)'],['Criar Contorno da Cobertura'],['Download Contornos como Shapefile']];
+ACT['Calcular contornos']=()=>{const L=selected().length?selected():net().objs.filter(o=>+o.onoff);L.forEach(o=>{if(!net().plot.includes(o.uid))net().plot.push(o.uid)});save();fitTo=L;location.hash='mapa'};
+ACT['Minhas antenas']=()=>{const m={};D.nets.forEach(n=>n.objs.forEach(o=>{const k=(o.ant||'(sem nome)')+'|'+(o.pad||'omni');m[k]=(m[k]||0)+1}));
+  dlg('Minhas Antenas',tbl(['Antena','Diagrama horizontal','Usada em','Diagrama'],Object.entries(m).map(([k,n])=>{const[a,p]=k.split('|');return `<tr><td>${esc(a)}</td><td>${esc((PAT[p]||PAT.omni).n)}</td><td class="num">${n} objeto(s)</td><td>${polarSVG(x=>(PAT[p]||PAT.omni).f(x),0).replace('<svg','<svg style="width:70px;height:70px"')}</td></tr>`}))+'<p class="note">Para mudar o diagrama de um objeto, abra a caixa de parâmetros dele.</p>')};
+$('#rd-menu').innerHTML=MENU.map(m=>m===0?'<hr>':m[1]?`<button data-k="${esc(m[1])}">${esc(m[0])}</button>`:`<button disabled title="Precisa de base de relevo ou modelo oficial — não incluído neste protótipo">${esc(m[0])}</button>`).join('');
+$('#rd-menu').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)ACT[b.dataset.k]()});
+
+/* ---- mapa ---- */
+let V=null,fitTo=null,mode='',pts=[],drag=null,hover=null;
+const cv=$('#mp-cv'),box=$('#mp-box');
+const shown=()=>net().objs.filter(o=>isFinite(o.lat)&&isFinite(o.lon)&&(+o.onoff||$('#mp-off').checked));
+const plotted=()=>$('#mp-ct').checked?shown().filter(o=>net().plot.includes(o.uid)):[];
+function fit(list){const W=box.clientWidth,H=box.clientHeight;let la=[],lo=[];(list||shown()).forEach(o=>{la.push(o.lat);lo.push(o.lon);if(net().plot.includes(o.uid))contour(o).forEach(p=>{la.push(p[0]);lo.push(p[1])})});
+  if(!la.length){V={la:-15.8,lo:-47.9,k:W/40};return}const a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo),la0=(a0+a1)/2,c=Math.cos(la0*rad);
+  V={la:la0,lo:(o0+o1)/2,k:Math.min(W/Math.max(.02,(o1-o0)*c)/1.25,H/Math.max(.02,a1-a0)/1.25)}}
+const P=(la,lo)=>[(lo-V.lo)*V.k*Math.cos(V.la*rad)+box.clientWidth/2,(V.la-la)*V.k+box.clientHeight/2];
+const U=(x,y)=>[V.la-(y-box.clientHeight/2)/V.k,V.lo+(x-box.clientWidth/2)/(V.k*Math.cos(V.la*rad))];
+function drawMap(){const W=box.clientWidth,H=box.clientHeight;if(!W)return;if(!V||fitTo){fit(fitTo);fitTo=null}const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  const ink='#222831';g.fillStyle='#e3ebf3';g.fillRect(0,0,W,H);
+  const step=[.005,.01,.02,.05,.1,.2,.5,1,2,5,10].find(s=>s*V.k>90)||10,[aT,oL]=U(0,0),[aB,oR]=U(W,H);g.font='11px Geist,system-ui';g.lineWidth=1;g.strokeStyle='rgba(31,95,153,.18)';g.fillStyle='#5a6b80';
+  for(let o=Math.ceil(oL/step)*step;o<=oR;o+=step){const[x]=P(V.la,o);g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();g.fillText(dms(o,0).replace(/\.\d+"/,'"'),x+3,H-30)}
+  for(let a=Math.floor(aT/step)*step;a>=aB;a-=step){const[,y]=P(a,V.lo);g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();g.fillText(dms(a,1).replace(/\.\d+"/,'"'),4,y-3)}
+  plotted().forEach(o=>{const c=contour(o);if(!c.length)return;g.beginPath();c.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle=colorOf(o)+'2a';g.fill();g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke()});
+  shown().forEach(o=>{const[x,y]=P(o.lat,o.lon),on=sel.has(o.uid);g.fillStyle=+o.onoff?colorOf(o):'#888';g.strokeStyle=ink;g.lineWidth=on?3:1.5;g.beginPath();
+    if(o.tipo==='Box')g.rect(x-6,y-6,12,12);else{g.moveTo(x,y-10);g.lineTo(x+8,y+6);g.lineTo(x-8,y+6);g.closePath()}g.fill();g.stroke();
+    if(+o.az&&o.pad&&o.pad!=='omni'){const t=(o.az-90)*rad;g.beginPath();g.moveTo(x,y);g.lineTo(x+22*Math.cos(t),y+22*Math.sin(t));g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke()}
+    if($('#mp-lb').checked){const t=`${o.resultado||o.mun} · ch ${o.canal}`;g.font='500 12px Geist,system-ui';const tw=g.measureText(t).width;g.fillStyle='rgba(11,11,13,.82)';g.fillRect(x+11,y-9,tw+10,18);g.fillStyle='#fff';g.fillText(t,x+16,y+4)}});
+  if(pts.length){g.strokeStyle='#ff4f00';g.lineWidth=2;g.setLineDash([6,4]);g.beginPath();pts.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.setLineDash([]);pts.forEach(p=>{const[x,y]=P(p[0],p[1]);g.fillStyle='#ff4f00';g.beginPath();g.arc(x,y,4,0,7);g.fill()})}
+  const km=[.1,.2,.5,1,2,5,10,20,50,100,200,500].find(k=>k/111.32*V.k>70)||500;$('#mp-sci').style.width=(km/111.32*V.k).toFixed(0)+'px';$('#mp-sct').textContent=km+' km';
+  if(!shown().length){g.fillStyle=ink;g.font='15px Geist,system-ui';g.fillText('Nenhum objeto com coordenadas nesta rede.',20,30)}
+  objPanel()}
+function objPanel(){const s=selected().filter(o=>shown().includes(o));$('#mp-obj').innerHTML=(mode==='dist'?`<p><b>Medindo:</b> clique em dois ou mais pontos. ${pts.length>1?`Total: <b>${pts.slice(1).reduce((a,p,i)=>a+hav(pts[i][0],pts[i][1],p[0],p[1]),0).toFixed(2)} km</b>, azimute ${brg(pts[0][0],pts[0][1],pts[1][0],pts[1][1]).toFixed(1)}°`:''}</p>`:mode==='add'?'<p><b>Clique no mapa</b> onde ficará o novo objeto.</p>':'')+
+  s.map(o=>`<div style="border-top:1px solid var(--ln);padding:8px 0"><b>${esc(o.resultado||o.mun)}</b><br><span class="mu sm-t">${esc(o.tipo)} · ch ${esc(o.canal)} · ${esc(fmtNum(o.freq))} MHz · ${esc(fmtNum(o.erp))} kW<br>${dms(o.lat,1)}<br>${dms(o.lon,0)}</span><div class="row" style="margin-top:6px"><button class="sm" data-ed="${esc(o.uid)}">Parâmetros</button><button class="sm" data-pl="${esc(o.uid)}">${net().plot.includes(o.uid)?'Ocultar Contorno':'Plotar Contorno'}</button></div></div>`).join('')}
+$('#mp-obj').addEventListener('click',e=>{const ed=e.target.dataset.ed,pl=e.target.dataset.pl;if(ed)editObj(net().objs.find(o=>o.uid===ed));if(pl){const n=net();n.plot.includes(pl)?n.plot=n.plot.filter(u=>u!==pl):n.plot.push(pl);save();drawMap()}});
+box.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,la:V.la,lo:V.lo,m:false};box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{const r=box.getBoundingClientRect(),[la,lo]=U(e.clientX-r.left,e.clientY-r.top);
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.m=true;if(drag.m){V.la=drag.la+dy/V.k;V.lo=drag.lo-dx/(V.k*Math.cos(V.la*rad));drawMap()}return}
+  let best=null,bv=-1e9;shown().filter(o=>+o.onoff&&o.tipo!=='Box').forEach(o=>{const v=Eat(o,la,lo);if(v>bv){bv=v;best=o}});
+  $('#mp-ro').textContent=`[${dms(la,1)}] [${dms(lo,0)}]`+(best?` [${bv.toFixed(1)} dBµV/m · ${best.resultado||best.mun}]`:'')});
+box.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||d.m)return;const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,[la,lo]=U(x,y);
+  if(mode==='dist'){pts.push([la,lo]);drawMap();return}
+  if(mode==='add'){mode='';editObj(null,{lat:la,lon:lo});drawMap();return}
+  const hit=shown().find(o=>{const[px,py]=P(o.lat,o.lon);return Math.hypot(px-x,py-y)<14});if(hit){e.shiftKey?(sel.has(hit.uid)?sel.delete(hit.uid):sel.add(hit.uid)):(sel=new Set([hit.uid]))}else sel.clear();drawMap()});
+box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,[la,lo]=U(x,y),f=e.deltaY<0?1.25:.8;V.k*=f;const[la2,lo2]=U(x,y);V.la+=la-la2;V.lo+=lo-lo2;drawMap()},{passive:false});
+$('#mp-in').onclick=()=>{V.k*=1.4;drawMap()};$('#mp-out').onclick=()=>{V.k/=1.4;drawMap()};
+$('#mp-fit').onclick=()=>{fitTo=shown();drawMap()};
+$('#mp-dist').onclick=()=>{mode=mode==='dist'?'':'dist';pts=[];$('#mp-dist').setAttribute('aria-pressed',mode==='dist');drawMap()};
+$('#mp-tg').onclick=()=>{$('#mp-wrap').classList.toggle('closed');requestAnimationFrame(drawMap)};
+$('#mp-pred').onclick=()=>{$('#mp-ct').checked=!$('#mp-ct').checked;drawMap()};
+$('#mp-vis').onclick=()=>{$('#mp-lb').checked=!$('#mp-lb').checked;drawMap()};
+$('#mp-inf').onclick=()=>{if(!selected().length)$('#mp-obj').innerHTML='<p class="mu">Clique num objeto do mapa para ver as informações. Shift+clique seleciona vários.</p>';else objPanel();$('#mp-obj').scrollIntoView({block:'nearest'})};
+$('#mp-add').onclick=()=>{mode='add';drawMap()};
+['#mp-ct','#mp-lb','#mp-off'].forEach(s=>$(s).onchange=drawMap);
+const ro3=new ResizeObserver(()=>{if(!$('#v-mapa').hidden&&V)drawMap()});ro3.observe(box);
+
+window.RD={show(r){if(r==='banco')banco();if(r==='rede')rede();if(r==='mapa'){if(!V)fitTo=shown();requestAnimationFrame(drawMap)}}};
+/* ---- banco de dados: catálogo de antenas ---- */
+D.ants=D.ants||[];
+const hGen=(bw,fb)=>{if(bw>=360)return ()=>1;const n=Math.log(Math.SQRT1_2)/Math.log(Math.cos(bw/4*rad)),fl=10**(-(fb||25)/20);return a=>Math.max(fl,Math.abs(Math.cos(a/2))**n)};
+const vGen=(vbw,tilt)=>{const k=.886/Math.max(1,vbw);return a=>{let e=a/rad;if(e>180)e-=360;if(Math.abs(e)>90)return .05;const x=(e-(tilt||0))*k;return Math.max(.03,x===0?1:Math.abs(Math.sin(Math.PI*x)/(Math.PI*x)))}};
+function genCat(){const out=[];let i=0;const id=()=>'g'+(0x1a2b00+(i++)).toString(16);
+  const VT=[['PNL1','Painel 1 face',65,22,'Painel'],['PNL1W','Painel 1 face largo',90,20,'Painel'],['PNL2','Painel 2 faces',180,8,'Painel'],['PNL4','Painel 4 faces',360,0,'Painel'],['SLOT','Slot omnidirecional',360,0,'Slot'],['CARD','Cardioide',200,12,'Dipolo'],['YAGI','Yagi',50,18,'Yagi'],['SUPT','Super‑turnstile',360,0,'Turnstile']];
+  const FR=[[98,'FM'],[177,'VHF'],[195,'VHF'],[213,'VHF'],[473,'UHF'],[521,'UHF'],[569,'UHF'],[617,'UHF'],[665,'UHF'],[689,'UHF']];
+  for(const[f,b]of FR)for(const[c,n,bw,fb,fam]of VT){if(b==='FM'&&['SUPT','YAGI'].includes(c))continue;if(b!=='FM'&&c==='CARD'&&f>500)continue;
+    const el=f>400?(c==='PNL4'||c==='SLOT'?8:4):2,vbw=+(f>400?(c==='SLOT'?6:12):30).toFixed(1),hd=Math.min(bw,360),g=bw>=360?10*Math.log10(101/vbw/1.64):10*Math.log10(41253/(hd*vbw)/1.64);
+    out.push({uid:id(),tp:'v',nome:`GEN-${c}-${el}E-${b}_${String(f).padStart(4,'0')}`,make:'Genérica',model:`${n}, ${el} elemento(s)`,hbw:bw,fb,vbw,tilt:0,g:+g.toFixed(1),f,repo:'VHF-UHF'})}
+  for(const f of [5925,6425,7125,7750,8000,10700,11700,12700,14250,18000,22500])for(const d of [.6,1.2,1.8,2.4,3])
+    {const lam=299.792458/f,g=10*Math.log10(.55*(Math.PI*d/lam)**2);out.push({uid:id(),tp:'p',nome:`GEN-PB${String(d*10).padStart(2,'0')}-${Math.round(f/100)}`,make:'Genérica',model:`Parabólica ${d} m`,d,g:+g.toFixed(1),f,repo:'RPE'})}
+  return out}
+const CAT=genCat();
+const allAnts=()=>[...D.ants,...CAT];
+function regAnt(a){if(a.tp==='v'){const h=hGen(+a.hbw,+a.fb);PAT['cat:'+a.uid]={n:a.nome,f:h,v:vGen(+a.vbw,+a.tilt),a}}}
+allAnts().forEach(regAnt);
+function patOpts(cur){const base=['omni','card','pan','bid'].map(k=>`<option value="${k}" ${cur===k?'selected':''}>${PAT[k].n}</option>`).join('');
+  const mine=D.ants.filter(a=>a.tp==='v'),cat=CAT.filter(a=>a.tp==='v'),o=L=>L.map(a=>`<option value="cat:${a.uid}" ${cur==='cat:'+a.uid?'selected':''}>${esc(a.nome)}</option>`).join('');
+  return base+(mine.length?`<optgroup label="Minhas antenas">${o(mine)}</optgroup>`:'')+`<optgroup label="Catálogo">${o(cat)}</optgroup>`}
+function rpe(a,w=260,h=110){const lam=299.792458/a.f,DL=a.d/lam,G=+a.g,G1=2+15*Math.log10(DL),pr=15.85*DL**-.6,pm=20/DL*Math.sqrt(Math.max(0,G-G1));
+  const env=p=>{p=Math.abs(p);if(p<pm)return G-2.5e-3*(DL*p)**2;if(p<pr)return G1;if(p<48)return 32-25*Math.log10(p);return -10};
+  const X=p=>(p+180)/360*w,Y=v=>h-4-(v+20)/(G+25)*(h-8),line=(fn,col)=>`<polyline fill="none" stroke="${col}" stroke-width="1.4" points="${Array.from({length:361},(_,i)=>i-180).map(p=>`${X(p).toFixed(1)},${Y(fn(p)).toFixed(1)}`).join(' ')}"/>`;
+  const grid=Array.from({length:13},(_,i)=>`<line x1="${i*w/12}" x2="${i*w/12}" y1="0" y2="${h}" stroke="#ddd"/>`).join('')+Array.from({length:6},(_,i)=>`<line x1="0" x2="${w}" y1="${i*h/5}" y2="${i*h/5}" stroke="#ddd"/>`).join('');
+  return `<svg class="rpe" viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px" role="img" aria-label="Envoltória de irradiação">${grid}${line(env,'#9b2c8f')}${line(p=>Math.min(env(p),G-30-Math.abs(p)*.05),'#2f7de1')}</svg>`}
+const thumbs=a=>a.tp==='v'?polarSVG(PAT['cat:'+a.uid].f,0)+polarSVG(PAT['cat:'+a.uid].v,0,1):rpe(a);
+let ctTab='v',ctMine=false,ctPg=0,ctFlt=false,ctF={};
+const CC={v:[['nome','Nome'],['make','make'],['model','model'],['pattern','pattern'],['g','Ganho'],['f','frequency'],['repo','repo'],['uid','uid']],p:[['nome','Nome'],['make','make'],['model','model'],['pattern','pattern'],['g','Ganho'],['f','frequency'],['repo','repo'],['uid','uid']]};
+const cval=(a,k)=>k==='g'?`${a.g} ${a.tp==='v'?'dBd':'dBi'}`:k==='f'?`${a.f} MHz`:String(a[k]??'');
+function banco(){const L=allAnts().filter(a=>a.tp===ctTab&&(!ctMine||a.own)&&Object.entries(ctF).every(([k,v])=>!v||cval(a,k).toLowerCase().includes(v.toLowerCase())));
+  const ps=+$('#ct-ps').value,pages=Math.max(1,Math.ceil(L.length/ps));ctPg=Math.min(ctPg,pages-1);
+  $('#ct-tot').textContent=`${L.length.toLocaleString('pt-BR')} total de registros`;$('#ct-pg').textContent=`página ${ctPg+1} de ${pages}`;$('#ct-mine').classList.toggle('on',ctMine);
+  $('#ct-v').setAttribute('aria-selected',ctTab==='v');$('#ct-p').setAttribute('aria-selected',ctTab==='p');
+  const cols=CC[ctTab];
+  $('#ct-th').innerHTML=`<tr><th>#</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr>`+(ctFlt?`<tr class="flt"><th></th>${cols.map(c=>c[0]==='pattern'?'<th></th>':`<th><input data-f="${c[0]}" value="${esc(ctF[c[0]]||'')}" aria-label="Filtrar ${c[1]}"></th>`).join('')}</tr>`:'');
+  $('#ct-tb').innerHTML=L.slice(ctPg*ps,ctPg*ps+ps).map((a,i)=>`<tr data-a="${esc(a.uid)}"><td>${ctPg*ps+i+1}</td>${cols.map(c=>c[0]==='pattern'?`<td class="pt">${thumbs(a)}</td>`:`<td>${esc(cval(a,c[0]))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="9" class="mu" style="padding:20px">Nenhuma antena${ctMine?' criada por você nesta aba. Use “Criar Antena”.':' encontrada com esse filtro.'}</td></tr>`}
+$('#ct-th').addEventListener('input',e=>{const k=e.target.dataset.f;if(!k)return;ctF[k]=e.target.value;ctPg=0;const pos=e.target.selectionStart;banco();const n=$(`#ct-th [data-f="${k}"]`);n.focus();n.setSelectionRange(pos,pos)});
+$('#ct-v').onclick=()=>{ctTab='v';ctPg=0;ctF={};banco()};$('#ct-p').onclick=()=>{ctTab='p';ctPg=0;ctF={};banco()};
+$('#ct-mine').onclick=()=>{ctMine=!ctMine;ctPg=0;banco()};$('#ct-prev').onclick=()=>{ctPg=Math.max(0,ctPg-1);banco()};$('#ct-next').onclick=()=>{ctPg++;banco()};
+$('#ct-ps').onchange=()=>{ctPg=0;banco()};$('#ct-ref').onclick=banco;$('#ct-flt').onclick=()=>{ctFlt=!ctFlt;if(!ctFlt)ctF={};banco()};
+$('#ct-tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-a]');if(tr)antDetail(allAnts().find(a=>a.uid===tr.dataset.a))});
+function antDetail(a){const objsSel=selected();
+  dlg(a.nome,`<div class="polar" style="gap:20px">${a.tp==='v'?polarSVG(PAT['cat:'+a.uid].f,0).replace('<svg','<svg style="width:220px;height:220px"')+polarSVG(PAT['cat:'+a.uid].v,0,1).replace('<svg','<svg style="width:220px;height:220px"'):rpe(a,520,220)}</div>
+   ${tbl(['Campo','Valor'],[['Fabricante',a.make],['Modelo',a.model],['Ganho',cval(a,'g')],['Frequência',a.f+' MHz'],...(a.tp==='v'?[['Feixe horizontal (−3 dB)',a.hbw>=360?'omnidirecional':a.hbw+'°'],['Relação frente‑costas',a.hbw>=360?'–':a.fb+' dB'],['Feixe vertical (−3 dB)',a.vbw+'°'],['Inclinação elétrica',(a.tilt||0)+'°']]:[['Diâmetro',a.d+' m'],['Feixe a −3 dB',(70*299.792458/a.f/a.d).toFixed(2)+'°'],['Envoltória','ITU‑R F.699 (copolar) e estimativa de polarização cruzada']]),['Repositório',a.repo],['uid',a.uid]].map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`))}
+   <div class="row" style="margin-top:12px">${a.tp==='v'?`<button class="pri" id="use" ${objsSel.length?'':'disabled'}>Aplicar aos ${objsSel.length} objeto(s) selecionado(s) na Rede</button>`:''}${a.own?'<button id="ed">Editar</button><button id="del">Excluir</button>':''}<span id="um" class="sm-t"></span></div>
+   ${a.tp==='v'&&!objsSel.length?'<p class="note">Para aplicar, selecione objetos na tela Rede antes.</p>':''}`,(b,c)=>{
+   b.querySelector('#use')?.addEventListener('click',()=>{objsSel.forEach(o=>{o.pad='cat:'+a.uid;o.ant=a.nome});after();b.querySelector('#um').innerHTML='<span class="ok">Antena aplicada.</span>'});
+   b.querySelector('#ed')?.addEventListener('click',()=>{c();antForm(a)});
+   b.querySelector('#del')?.addEventListener('click',()=>{const used=D.nets.some(n=>n.objs.some(o=>o.pad==='cat:'+a.uid));if(used){b.querySelector('#um').innerHTML='<span class="bad">Antena em uso por objetos; troque a antena deles antes.</span>';return}D.ants=D.ants.filter(x=>x!==a);delete PAT['cat:'+a.uid];save();c();banco()})})}
+function antForm(a){const isNew=!a;a=a||{tp:ctTab,own:true,make:D.prof.org||'Usuário',repo:ctTab==='v'?'VHF-UHF':'RPE',hbw:90,fb:20,vbw:12,tilt:0,f:ctTab==='v'?689:7125,d:1.2};
+  const F=a.tp==='v'?[['nome','Nome'],['make','Fabricante'],['model','Modelo'],['f','Frequência (MHz)'],['hbw','Feixe horizontal −3 dB (°; 360 = omni)'],['fb','Relação frente‑costas (dB)'],['vbw','Feixe vertical −3 dB (°)'],['tilt','Inclinação elétrica (°)'],['g','Ganho (dBd; vazio = estimado)']]:[['nome','Nome'],['make','Fabricante'],['model','Modelo'],['f','Frequência (MHz)'],['d','Diâmetro (m)'],['g','Ganho (dBi; vazio = estimado)']];
+  dlg(isNew?`Criar Antena (${a.tp==='v'?'V-UHF':'Parabólica'})`:'Editar antena',`<form class="ff" id="af">${F.map(f=>`<label>${f[1]}<input name="${f[0]}" value="${esc(a[f[0]]??'')}" ${f[0]==='nome'?'required':''}></label>`).join('')}</form><div id="pv" class="polar" style="margin-top:12px"></div><div class="row" style="margin-top:12px"><button class="pri" id="ant-sv">${isNew?'Criar':'Salvar'}</button><span id="am" class="sm-t"></span></div>`,(b,c)=>{
+   const f=b.querySelector('#af');const read=()=>{const r={...a};F.forEach(([k])=>{const v=f.elements[k].value.trim();r[k]=['nome','make','model'].includes(k)?v:(v===''?'':+v.replace(',','.'))});
+     if(r.tp==='v'){r.hbw=Math.min(360,Math.max(10,+r.hbw||360));if(r.g==='')r.g=+(r.hbw>=360?10*Math.log10(101/r.vbw/1.64):10*Math.log10(41253/(r.hbw*r.vbw)/1.64)).toFixed(1)}
+     else if(r.g==='')r.g=+(10*Math.log10(.55*(Math.PI*r.d/(299.792458/r.f))**2)).toFixed(1);return r};
+   const pv=()=>{const r=read();if(!r.f||(r.tp==='p'&&!r.d)){b.querySelector('#pv').innerHTML='';return}b.querySelector('#pv').innerHTML=r.tp==='v'?polarSVG(hGen(r.hbw,r.fb),0)+polarSVG(vGen(r.vbw,r.tilt),0,1)+`<span class="sm-t mu">Ganho ${r.g} dBd</span>`:rpe(r)+`<span class="sm-t mu">Ganho ${r.g} dBi</span>`};f.oninput=pv;pv();
+   b.querySelector("#ant-sv").onclick=()=>{const r=read();if(!r.nome||!r.f||isNaN(r.f)){b.querySelector('#am').innerHTML='<span class="bad">Informe nome e frequência.</span>';return}
+     if(isNew){r.uid='u'+uid();D.ants.unshift(r)}else Object.assign(a,r);regAnt(isNew?r:a);save();c();ctTab=r.tp;ctMine=true;location.hash==='#banco'?banco():location.hash='banco'}})}
+$('#ct-new').onclick=()=>antForm(null);
+ACT['Criar antena']=()=>{ctTab='v';antForm(null)};
+ACT['Minhas antenas']=()=>{ctTab='v';ctMine=true;location.hash='banco'};
+/* ---- portal (Início) ---- */
+D.prof=D.prof||{org:'',user:''};D.tk=D.tk||[];
+const IC={wifi:'<path d="M3 9a13 13 0 0 1 18 0M6 12.5a8 8 0 0 1 12 0M9.5 16a3 3 0 0 1 5 0"/><circle cx="12" cy="19" r="1"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>',book:'<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/>',calc:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6M9 12h1M14 12h1M9 16h1M14 16h1"/>',bars:'<path d="M6 20v-6M12 20V8M18 20V4"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',x:'<path d="M7 7l10 10M17 7 7 17"/>'};
+const TILES=[['Análise Técnica','Ferramenta de engenharia que permite estudos técnicos entre estações propostas e existentes.','#c62828','wifi','at'],
+ ['Minhas Redes','Minhas Redes permite que o usuário crie e gerencie suas redes de estudos.','#f0603c','list','mr'],
+ ['Minhas Predições','Minhas Predições permite que o usuário gerencie suas predições existentes.','#f5a300','list','mp'],
+ ['Meus Arquivos','Meus Arquivos é o espaço onde o usuário armazena as redes e predições existentes.','#1fb5a5','list','ma'],
+ ['Documentos','Guias e manuais de apoio ao uso do Radiar.','#2e7d4f','book','dc'],
+ ['Calculadoras RF','Converter unidades, cálculo de KTBF, ângulos de visada de satélite e outras.','#6b8e23','calc','cr'],
+ ['Quadro de Atribuição','Resumo das atribuições de faixas de frequências aos serviços de radiocomunicação, para consulta rápida.','#3d7ab8','bars','qa'],
+ ['Suporte','Registre e acompanhe chamados de suporte técnico.','#3b6fe0','chat','sp'],
+ ['Descrições de Funcionalidades','Define os tipos de objetos e as funções disponíveis no Radiar.','#7a5cc9','book','df'],
+ ['Terminar sessão','Sair da aplicação e terminar a sessão.','#c62828','x','ts']];
+function portal(){$('#pt-wel').textContent=`Bem-vindo ${D.prof.org?D.prof.org+' ':''}ao Portal do Radiar.`;$('#pt-user').textContent=D.prof.user||'usuário local';
+  $('#pt-tiles').innerHTML=TILES.map(t=>`<button class="tile" data-t="${t[4]}"><b><i style="background:${t[2]}"><svg viewBox="0 0 24 24">${IC[t[3]]}</svg></i>${esc(t[0])}</b>${esc(t[1])}</button>`).join('')}
+$('#pt-prof').onclick=()=>dlg('Perfil',`<form class="ff" id="pf"><label>Organização<input name="org" value="${esc(D.prof.org)}" placeholder="Ex.: nome da emissora ou fundação"></label><label>Usuário<input name="user" value="${esc(D.prof.user)}" placeholder="Seu nome ou e-mail"></label><div class="row" style="align-self:end"><button class="pri">Salvar</button></div></form><p class="note">Fica salvo só neste navegador.</p>`,(b,c)=>b.querySelector('#pf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);D.prof={org:fd.get('org').trim(),user:fd.get('user').trim()};save();portal();c()});
+const QA=[[.535,1.605,'Radiodifusão sonora em Onda Média (OM/AM)'],[2.3,26.1,'Radiodifusão em Ondas Tropicais e Curtas (faixas específicas)'],[54,88,'Radiodifusão de TV VHF baixo, canais 2–6; 76–88 MHz destinado ao FM estendido (migração AM‑FM)'],[88,108,'Radiodifusão sonora em FM'],[108,117.975,'Radionavegação aeronáutica (ILS/VOR)'],[117.975,137,'Móvel aeronáutico (R)'],[148,174,'Móvel terrestre (SLP, segurança pública, radiotáxi e outros)'],[174,216,'Radiodifusão de TV VHF alto, canais 7–13'],[450,470,'Móvel terrestre'],[470,698,'Radiodifusão de TV UHF, canais 14–51 (canal 37, 608–614 MHz, reservado à radioastronomia)'],[698,806,'Serviço Móvel Pessoal — faixa de 700 MHz (4G/5G)'],[806,960,'Móvel (SMP/SME, 850 e 900 MHz)'],[1710,2170,'Móvel (SMP 1,8 e 2,1 GHz)'],[3300,3700,'SMP 5G (3,5 GHz) e serviço fixo por satélite'],[3700,4200,'Fixo por satélite (banda C, espaço‑Terra)'],[5925,6425,'Fixo e fixo por satélite (banda C, Terra‑espaço)']];
+const DOCS=`<h3>Primeiros passos</h3><p>1. Em <b>Minhas Redes</b>, crie uma rede de estudo ou abra uma existente. 2. Em <b>Rede</b>, escolha o tipo de objeto e use “Adicionar/Ver/Editar Objeto”. 3. Selecione objetos clicando nas linhas e aplique as ações do menu lateral. 4. Use “Plotar Contorno” e veja o resultado em <b>Mapa</b>.</p>
+<h3 style="margin-top:12px">Coordenadas</h3><p>Latitude e longitude aceitam graus decimais (−22.5811) ou graus, minutos e segundos (22 34 52.00 S). O sinal negativo, ou as letras S e W/O, indicam sul e oeste.</p>
+<h3 style="margin-top:12px">Contornos e viabilidade</h3><p>O contorno é a distância, em cada azimute, onde o campo cai até o valor de <b>dfs</b> do objeto. O modelo deste protótipo usa espaço livre mais uma atenuação além do horizonte rádio e o diagrama horizontal da antena; não considera relevo. A análise de viabilidade compara, em 72 pontos do contorno da vítima, o campo desejado (dfs) com o campo interferente, exigindo a relação de proteção do par (co‑canal ou adjacente).</p>
+<h3 style="margin-top:12px">Exportação</h3><p>“Exportar rede como CSV” e “Exporte para GoogleEarth” geram texto para copiar. Em <b>Meus Arquivos</b> você faz cópia de segurança de todas as redes.</p>`;
+const FUNCS=[['FM / FM-Existente','Estações de radiodifusão sonora em FM, proposta ou existente. Canal 200 = 87,9 MHz, passo de 200 kHz.'],['TV / TV-Existente','Estações de televisão (mod D digital, A analógica). Canais 2–69; UHF 14–51 em uso.'],['AM-Diurno / AM-Noturno','Estações em onda média; o canal é a frequência em kHz.'],['Box','Área ou ponto de referência sem cálculo de contorno.'],['dfs','Campo do contorno protegido/de serviço, em dBµV/m.'],['erp','Potência efetivamente irradiada, em kW, referida ao dipolo.'],['hmnt / elevação','Altitude média do terreno e cota do local; entram na altura efetiva usada no cálculo.'],['Analisar Viabilidade','Verifica interferência co‑canal e adjacente entre os objetos ativos.'],['Buscar Canal','Testa todos os canais do serviço e mostra quais ficam livres.'],['Ajustar ERP/HTx','Calcula a ERP que leva o contorno a um raio desejado.'],['Porcentagem de Cobertura','Mede quanto da área de um contorno é coberta por outro objeto.']];
+function calc(b){const tabs=[['pw','Potência'],['fe','Campo ↔ potência'],['kt','KTBF'],['fs','Espaço livre'],['hz','Horizonte rádio'],['st','Satélite GEO']];
+  b.innerHTML=`<div class="ctab">${tabs.map((t,i)=>`<button class="sm" data-c="${t[0]}" aria-pressed="${!i}">${t[1]}</button>`).join('')}</div><form class="ff" id="cf"></form><div class="cres" id="co"></div><p class="note" id="cn"></p>`;
+  const F={pw:[['v','Valor','10'],['u','Unidade','W',['W','mW','kW','dBm','dBW']]],fe:[['e','Campo (dBµV/m)','51'],['f','Frequência (MHz)','689'],['g','Ganho da antena receptora (dBi)','0']],kt:[['b','Largura de banda (kHz)','6000'],['nf','Figura de ruído (dB)','7'],['t','Temperatura (K)','290']],fs:[['d','Distância (km)','10'],['f','Frequência (MHz)','689']],hz:[['h1','Altura da antena transmissora (m)','150'],['h2','Altura da antena receptora (m)','10']],st:[['la','Latitude da estação (decimal ou GMS)','23 33 00 S'],['lo','Longitude da estação','46 38 00 W'],['sl','Longitude do satélite (graus, oeste negativo)','-70']]};
+  const R={pw:v=>{const x=+v.v;const w={W:x,mW:x/1e3,kW:x*1e3,dBm:10**((x-30)/10),dBW:10**(x/10)}[v.u];return [`${w.toPrecision(4)} W · ${(10*Math.log10(w*1e3)).toFixed(2)} dBm · ${(10*Math.log10(w)).toFixed(2)} dBW`,'']},
+   fe:v=>{const p=+v.e-20*Math.log10(+v.f)-77.21+(+v.g);return [`Potência recebida: ${p.toFixed(2)} dBm`,'Pr(dBm) = E(dBµV/m) − 20·log f(MHz) − 77,21 + G(dBi), antena casada em 50 Ω.']},
+   kt:v=>{const n=10*Math.log10(1.380649e-23*(+v.t)*(+v.b)*1e3)+30+(+v.nf);return [`Ruído (kTBF): ${n.toFixed(2)} dBm`,'N = 10·log(k·T·B) + 30 + NF. A 290 K: −174 dBm/Hz.']},
+   fs:v=>{const l=32.45+20*Math.log10(+v.f)+20*Math.log10(+v.d);return [`Perda no espaço livre: ${l.toFixed(2)} dB`,`λ = ${(299.792458/(+v.f)).toFixed(3)} m.`]},
+   hz:v=>{const d=4.12*(Math.sqrt(+v.h1)+Math.sqrt(+v.h2));return [`Horizonte rádio: ${d.toFixed(1)} km`,'d = 4,12·(√h1 + √h2), fator k = 4/3.']},
+   st:v=>{const L=parseLL(v.la)*rad,lo=parseLL(v.lo)*rad,sl=(+v.sl)*rad,re=6378.137,rs=42164;if(!isFinite(L)||!isFinite(lo))return ['Coordenada inválida',''];
+     const s=[re*Math.cos(L)*Math.cos(lo),re*Math.cos(L)*Math.sin(lo),re*Math.sin(L)],t=[rs*Math.cos(sl),rs*Math.sin(sl),0],d=t.map((x,i)=>x-s[i]);
+     const e=-Math.sin(lo)*d[0]+Math.cos(lo)*d[1],n=-Math.sin(L)*Math.cos(lo)*d[0]-Math.sin(L)*Math.sin(lo)*d[1]+Math.cos(L)*d[2],u=Math.cos(L)*Math.cos(lo)*d[0]+Math.cos(L)*Math.sin(lo)*d[1]+Math.sin(L)*d[2];
+     const el=Math.atan2(u,Math.hypot(e,n))/rad,az=(Math.atan2(e,n)/rad+360)%360;return [`Azimute ${az.toFixed(2)}° · Elevação ${el.toFixed(2)}°`,el<0?'Satélite abaixo do horizonte.':`Distância ao satélite: ${Math.hypot(...d).toFixed(0)} km.`]}};
+  let cur='pw';const draw=()=>{b.querySelector('#cf').innerHTML=F[cur].map(f=>`<label>${f[1]}${f[3]?`<select name="${f[0]}">${f[3].map(o=>`<option ${o===f[2]?'selected':''}>${o}</option>`).join('')}</select>`:`<input name="${f[0]}" value="${f[2]}">`}</label>`).join('');run()};
+  const run=()=>{const v=Object.fromEntries(new FormData(b.querySelector('#cf')));try{const[r,n]=R[cur](v);b.querySelector('#co').textContent=r.includes('NaN')?'Verifique os valores.':r;b.querySelector('#cn').textContent=n}catch(e){b.querySelector('#co').textContent='Verifique os valores.'}};
+  b.querySelector('#cf').oninput=run;b.querySelector('.ctab').onclick=e=>{const x=e.target.dataset.c;if(!x)return;cur=x;b.querySelectorAll('.ctab button').forEach(y=>y.setAttribute('aria-pressed',y.dataset.c===x));draw()};draw()}
+const TILE={at:()=>{location.hash='rede'},mr:()=>$('#hd-net').click(),
+ mp:()=>{const r=[];D.nets.forEach(n=>n.objs.filter(o=>n.plot.includes(o.uid)).forEach(o=>r.push({n,o})));
+   dlg('Minhas Predições',tbl(['Rede','Objeto','dfs','Raio médio',''],r.map(({n,o})=>{const c=contour(o);return `<tr><td>${esc(n.nome)}</td><td>${nm(o)}</td><td class="num">${esc(o.dfs)} dBu</td><td class="num">${c.length?(c.reduce((a,p)=>a+p[2],0)/c.length).toFixed(1)+' km':'–'}</td><td><button class="sm" data-n="${esc(n.id)}" data-u="${esc(o.uid)}">Ver no mapa</button> <button class="sm" data-rm="${esc(n.id)}|${esc(o.uid)}">Remover</button></td></tr>`}))+'<p class="note">Predições são os contornos plotados. Para criar, selecione objetos em Rede e use “Plotar Contorno”.</p>',(b,c)=>b.onclick=e=>{const t=e.target;
+     if(t.dataset.u){c();if(D.cur!==t.dataset.n)switchNet(t.dataset.n);sel=new Set([t.dataset.u]);fitTo=net().objs.filter(o=>o.uid===t.dataset.u);location.hash='mapa'}
+     if(t.dataset.rm){const[nid,u]=t.dataset.rm.split('|'),n=D.nets.find(x=>x.id===nid);n.plot=n.plot.filter(x=>x!==u);save();t.closest('tr').remove()}})},
+ ma:()=>dlg('Meus Arquivos',`<p>Você tem <b>${D.nets.length}</b> rede(s) com <b>${D.nets.reduce((a,n)=>a+n.objs.length,0)}</b> objeto(s) e <b>${D.nets.reduce((a,n)=>a+n.plot.length,0)}</b> predição(ões), salvos neste navegador.</p><div class="row" style="margin-top:12px"><button class="pri" id="bk">Gerar cópia de segurança</button><button id="rs">Restaurar de uma cópia</button></div><div id="mx" style="margin-top:12px"></div>`,b=>{
+   b.querySelector('#bk').onclick=()=>{const txt=JSON.stringify({nets:D.nets,prof:D.prof,tk:D.tk});b.querySelector('#mx').innerHTML=`<p class="note">Copie este texto e guarde num arquivo .json.</p><textarea readonly>${esc(txt)}</textarea><button class="pri" id="cp" style="margin-top:8px">Copiar</button> <span id="cm" class="sm-t"></span>`;
+     b.querySelector('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);b.querySelector('#cm').textContent='Copiado.'}catch(e){b.querySelector('textarea').select();b.querySelector('#cm').textContent='Selecionei o texto: use Ctrl+C.'}}};
+   b.querySelector('#rs').onclick=()=>{b.querySelector('#mx').innerHTML='<p class="note">Cole a cópia de segurança. Isso substitui todas as redes atuais.</p><textarea id="ti"></textarea><button class="pri" id="ok" style="margin-top:8px">Restaurar</button> <span id="cm" class="sm-t"></span>';
+     b.querySelector('#ok').onclick=()=>{try{const x=JSON.parse(b.querySelector('#ti').value);if(!Array.isArray(x.nets)||!x.nets.length)throw 0;D.nets=x.nets;D.prof=x.prof||D.prof;D.tk=x.tk||D.tk;D.cur=D.nets[0].id;sel.clear();V=null;save();hdr();portal();b.querySelector('#cm').innerHTML='<span class="ok">Restaurado.</span>'}catch(e){b.querySelector('#cm').innerHTML='<span class="bad">Texto inválido.</span>'}}}}),
+ dc:()=>dlg('Documentos',DOCS),
+ cr:()=>dlg('Calculadoras RF','',calc),
+ qa:()=>dlg('Quadro de Atribuição',`<label style="max-width:300px">Buscar por frequência (MHz)<input id="qf" inputmode="decimal" placeholder="Ex.: 689"></label><div id="qt" style="margin-top:12px"></div><p class="note">Resumo para consulta rápida, não exaustivo. A referência oficial é o Plano de Atribuição, Destinação e Distribuição de Faixas de Frequências da Anatel, alinhado ao Regulamento de Radiocomunicações da UIT.</p>`,b=>{const up=()=>{const f=parseFloat(b.querySelector('#qf').value.replace(',','.'));
+   b.querySelector('#qt').innerHTML=tbl(['Faixa','Atribuição / uso principal no Brasil'],QA.filter(r=>isNaN(f)||(f>=r[0]&&f<=r[1])).map(r=>`<tr><td class="num">${r[0]<1?r[0]*1000+'–'+r[1]*1000+' kHz':r[0]+'–'+r[1]+' MHz'}</td><td style="white-space:normal">${r[2]}</td></tr>`))};b.querySelector('#qf').oninput=up;up()}),
+ sp:()=>dlg('Suporte',`<form class="ff" id="tf"><label>Assunto<input name="a" required></label><label style="grid-column:1/-1">Descrição<textarea name="d" style="min-height:90px"></textarea></label><div class="row"><button class="pri">Abrir chamado</button></div></form><h3 style="margin-top:16px">Chamados</h3><div id="tl"></div><p class="note">Os chamados ficam registrados neste navegador para acompanhamento interno; não são enviados a nenhum serviço.</p>`,b=>{const ls=()=>b.querySelector('#tl').innerHTML=tbl(['Nº','Data','Assunto','Situação',''],D.tk.map(t=>`<tr><td>${t.id}</td><td>${esc(t.dt)}</td><td style="white-space:normal">${esc(t.a)}<br><span class="mu sm-t">${esc(t.d)}</span></td><td>${t.ok?'<span class="ok">Resolvido</span>':'<span class="wa">Aberto</span>'}</td><td>${t.ok?'':`<button class="sm" data-k="${t.id}">Marcar resolvido</button>`}</td></tr>`));ls();
+   b.querySelector('#tf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);D.tk.unshift({id:(D.tk[0]?.id||0)+1,dt:new Date().toLocaleString('pt-BR'),a:fd.get('a'),d:fd.get('d'),ok:false});save();e.target.reset();ls()};
+   b.querySelector('#tl').onclick=e=>{const k=+e.target.dataset.k;if(!k)return;D.tk.find(t=>t.id===k).ok=true;save();ls()}}),
+ df:()=>dlg('Descrições de Funcionalidades',tbl(['Item','Descrição'],FUNCS.map(f=>`<tr><td><b>${f[0]}</b></td><td style="white-space:normal">${f[1]}</td></tr>`))),
+ ts:()=>{const ov=document.createElement('div');ov.className='ov';ov.style.background='var(--bg)';ov.innerHTML='<div class="card" style="text-align:center;max-width:380px"><h2>Sessão encerrada</h2><p class="mu">Seus dados continuam salvos neste navegador.</p><button class="pri" id="re">Entrar novamente</button></div>';document.body.append(ov);sel.clear();ov.querySelector('#re').onclick=()=>{ov.remove();location.hash='painel'};ov.querySelector('#re').focus()}};
+$('#pt-tiles').addEventListener('click',e=>{const t=e.target.closest('[data-t]');if(t)TILE[t.dataset.t]()});
+portal();
+hdr();window.RD.show(location.hash.slice(1));
+}
+</script>
+</body>
+</html>
