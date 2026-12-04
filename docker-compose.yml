@@ -1,7 +1,7 @@
 services:
   radiar:
     build: .
-    image: radiar:1.0.0
+    image: radiar:1.1.0
     container_name: radiar
     restart: unless-stopped
     ports:

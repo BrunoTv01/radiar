@@ -1,5 +1,7 @@
 # Radiar — Gestão do Espectro
 
+**Versão atual: 1.1.0** — Início, Banco de dados (antenas), Rede, Mapa, RNI, Licenciamento, Planejamento, Frequências e Cobrança.
+
 Aplicação web para estudos de radiodifusão e gestão do espectro: Início (portal), Banco de dados (catálogo de antenas), Rede (objetos FM/TV/AM com análises), Mapa (contornos e medições), Licenciamento, Planejamento, Frequências e Cobrança.
 
 ## Instalação (uma linha)
