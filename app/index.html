@@ -138,9 +138,10 @@ textarea{width:100%;min-height:200px;font:12px/1.4 ui-monospace,monospace;paddin
 .mstat{position:absolute;left:0;right:0;bottom:0;background:rgba(240,244,249,.92);border-top:1px solid var(--ln);font:12px ui-monospace,Menlo,monospace;padding:3px 10px;display:flex;gap:14px;align-items:center;justify-content:flex-end;flex-wrap:wrap;pointer-events:none}
 .mstat .sc{display:flex;align-items:center;gap:6px}.mstat .sc i{display:block;height:6px;border:1px solid #333;border-top:0}
 .mpb{position:absolute;right:14px;bottom:44px;display:grid;gap:8px}
+.attr{position:absolute;left:8px;bottom:26px;font-size:11px;background:rgba(255,255,255,.75);padding:1px 6px;pointer-events:none;max-width:70%}.attr:empty{display:none}
 .mpb button{border-radius:3px;min-width:70px;font-size:12px;min-height:28px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .mpb button[aria-pressed=true]{background:var(--acc);color:#fff}
-.oinfo{padding:8px 12px;font-size:13px}
+.oinfo{padding:8px 12px;font-size:13px;overflow-wrap:anywhere}
 .oinfo .row button{display:inline-block!important;width:auto!important;border:1px solid #b9c2cf!important;border-radius:14px!important;padding:2px 10px!important;color:var(--ink)!important;background:linear-gradient(#fff,#eef1f5)!important}
 </style>
 <style>
@@ -199,20 +200,13 @@ textarea{width:100%;min-height:200px;font:12px/1.4 ui-monospace,monospace;paddin
 <div class="rd" id="mp-wrap">
   <div class="rail"><button id="mp-tg" aria-label="Mostrar ou ocultar o menu">≡</button></div>
   <aside><h2 class="sbt">Mapa</h2><div class="menu">
-    <button id="mp-pred">Predições</button>
-    <label class="ck"><input type="checkbox" id="mp-ct" checked>Contornos plotados</label>
-    <button id="mp-vis">Opções de Visualização</button>
-    <label class="ck"><input type="checkbox" id="mp-lb" checked>Rótulos</label>
-    <label class="ck"><input type="checkbox" id="mp-off">Objetos desativados</label>
-    <button id="mp-fit">Enquadrar a Rede</button>
-    <hr>
-    <button id="mp-inf">Informação do Objeto</button>
-    <button id="mp-add">Adicionar Objeto</button>
+    <button id="mp-pred">Predições</button><button id="mp-vis">Opções de Visualização</button><button id="mp-vet">Opções Vetoriais</button><button id="mp-prt">Imprimir Mapa</button><button id="mp-wms">Buscar Imagens WMS</button>
+    <hr><button id="mp-inf">Informação do Objeto</button><button id="mp-add">Adicionar Objeto</button><button id="mp-fit">Enquadrar a Rede</button>
     <div id="mp-leg" class="oinfo"></div><div id="mp-obj" class="oinfo"></div>
   </div></aside>
   <div style="position:relative;background:#dfe8f1">
     <div class="fig" id="mp-box"><canvas id="mp-cv"></canvas></div>
-    <div class="mpb"><button id="mp-in">Ampliar</button><button id="mp-out">Reduzir</button><button id="mp-dist" aria-pressed="false">Distância</button></div>
+    <div class="mpb"><button id="mp-in">Ampliar</button><button id="mp-out">Reduzir</button><button id="mp-dist" aria-pressed="false">Distância</button><button id="mp-3d">3D</button></div><div id="mp-attr" class="attr"></div>
     <div class="mstat"><span id="mp-ro">Arraste para mover · role para ampliar</span><span class="sc"><i id="mp-sci"></i><span id="mp-sct"></span></span></div>
   </div>
 </div>
@@ -743,52 +737,184 @@ $('#rd-menu').addEventListener('click',e=>{const b=e.target.closest('button[data
 /* ---- mapa ---- */
 let V=null,fitTo=null,mode='',pts=[],drag=null,hover=null;
 const cv=$('#mp-cv'),box=$('#mp-box');
-const shown=()=>net().objs.filter(o=>isFinite(o.lat)&&isFinite(o.lon)&&(+o.onoff||$('#mp-off').checked));
-const plotted=()=>$('#mp-ct').checked?shown().filter(o=>net().plot.includes(o.uid)):[];
+/* armazenamento grande (predições e vetores) em IndexedDB */
+const IDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{try{const r=indexedDB.open('radiar',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
+  return{get:async k=>{try{const d=await db();return await new Promise((res,rej)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}catch(e){return undefined}},
+    set:async(k,v)=>{try{const d=await db();await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)});return true}catch(e){return false}}}})();
+let PREDS=[],VECS=[];
+/* opções de visualização */
+const SHAPES=['Ponto','Triângulo','Caixa','Losango'],LABS=[['tipo','tipo'],['resultado','resultado'],['mun','Município'],['canal','canal'],['freq','freq'],['ent','entidade'],['classe','classe'],['uid','uid'],['','(nenhuma)']];
+const VDEF={fundo:'osm',fs:12,ct:true,lb:true,off:false,types:{'FM':{show:true,shape:'Ponto',color:'#333333',w:5,lab:'resultado'},'FM-Existente':{show:true,shape:'Ponto',color:'#f06a6a',w:4,lab:'mun'},'TV':{show:true,shape:'Ponto',color:'#0f9d0f',w:8,lab:'resultado'},'TV-Existente':{show:true,shape:'Ponto',color:'#e01010',w:4,lab:'mun'},'AM-Diurno':{show:true,shape:'Ponto',color:'#0f9d0f',w:5,lab:'mun'},'AM-Noturno':{show:true,shape:'Ponto',color:'#0a5a0a',w:5,lab:'mun'},'Box':{show:true,shape:'Caixa',color:'#7cfc3c',w:6,lab:'resultado'}}};
+const VIS=()=>{if(!D.vis)D.vis=JSON.parse(JSON.stringify(VDEF));for(const t of TYPES)D.vis.types[t]=D.vis.types[t]||{...VDEF.types[t]};return D.vis};
+const BASE={osm:{n:'Mapa (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',a:'© colaboradores do OpenStreetMap',max:19},topo:{n:'Topográfico (OpenTopoMap)',u:'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',a:'© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC‑BY‑SA)',max:17},sat:{n:'Satélite (Esri World Imagery)',u:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',a:'Imagens © Esri e fornecedores',max:19},none:{n:'Sem fundo (grade)'}};
+const shown=()=>net().objs.filter(o=>isFinite(o.lat)&&isFinite(o.lon)&&(+o.onoff||VIS().off)&&VIS().types[o.tipo]?.show!==false);
+const plotted=()=>VIS().ct?shown().filter(o=>net().plot.includes(o.uid)):[];
+/* projeção Web Mercator */
+const MY=la=>{const s=Math.sin(Math.max(-85,Math.min(85,la))*rad);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)},IMY=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))/rad;
+const SW=()=>360*V.k*Math.cos(V.la*rad);
+const P=(la,lo)=>{const S=SW();return[(lo-V.lo)/360*S+box.clientWidth/2,(MY(la)-MY(V.la))*S+box.clientHeight/2]};
+const U=(x,y)=>{const S=SW();return[IMY(MY(V.la)+(y-box.clientHeight/2)/S),V.lo+(x-box.clientWidth/2)/S*360]};
 function fit(list){const W=box.clientWidth,H=box.clientHeight;let la=[],lo=[];(list||shown()).forEach(o=>{la.push(o.lat);lo.push(o.lon);if(net().plot.includes(o.uid))contour(o).forEach(p=>{la.push(p[0]);lo.push(p[1])})});
+  if(OVL&&!(list&&list.length)){la.push(OVL.la0,OVL.la1);lo.push(OVL.lo0,OVL.lo1)}
   if(!la.length){V={la:-15.8,lo:-47.9,k:W/40};return}const a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo),la0=(a0+a1)/2,c=Math.cos(la0*rad);
   V={la:la0,lo:(o0+o1)/2,k:Math.min(W/Math.max(.02,(o1-o0)*c)/1.25,H/Math.max(.02,a1-a0)/1.25)}}
-const P=(la,lo)=>[(lo-V.lo)*V.k*Math.cos(V.la*rad)+box.clientWidth/2,(V.la-la)*V.k+box.clientHeight/2];
-const U=(x,y)=>[V.la-(y-box.clientHeight/2)/V.k,V.lo+(x-box.clientWidth/2)/(V.k*Math.cos(V.la*rad))];
+let rq=0;const redraw=()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;if(!$('#v-mapa').hidden)drawMap()})};
+/* mapa de fundo em blocos */
+const TIM=new Map();
+function tileImg(url){let r=TIM.get(url);if(r)return r;r={im:new Image(),ok:false};r.im.crossOrigin='anonymous';r.im.onload=()=>{r.ok=true;redraw()};r.im.onerror=()=>{r.bad=true};r.im.src=url;TIM.set(url,r);if(TIM.size>600){const k=TIM.keys().next().value;TIM.delete(k)}return r}
+function drawBase(g,W,H){const B=BASE[VIS().fundo];if(!B||!B.u)return false;const S=SW(),z=Math.max(0,Math.min(B.max||18,Math.round(Math.log2(S/256)))),n=2**z,ts=S/n,cx=(V.lo+180)/360*S,cy=MY(V.la)*S;
+  const i0=Math.floor((cx-W/2)/ts),i1=Math.floor((cx+W/2)/ts),j0=Math.max(0,Math.floor((cy-H/2)/ts)),j1=Math.min(n-1,Math.floor((cy+H/2)/ts));let any=false;
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const x=((i%n)+n)%n,r=tileImg(B.u.replace('{z}',z).replace('{x}',x).replace('{y}',j));if(r.ok){g.drawImage(r.im,Math.round(i*ts-cx+W/2),Math.round(j*ts-cy+H/2),Math.ceil(ts)+1,Math.ceil(ts)+1);any=true}}
+  $('#mp-attr').textContent=B.a+(D.wms&&D.wms.on?' · WMS: '+D.wms.layer:'');return any}
+/* WMS */
+let wmsImg=null,wmsKey='',wmsT=0;
+function drawWMS(g,W,H){const w=D.wms;if(!w||!w.on||!w.url||!w.layer)return;const R=20037508.34,[la0,lo0]=U(0,H),[la1,lo1]=U(W,0),mx=lo=>lo*R/180,my=la=>Math.log(Math.tan(Math.PI/4+la*rad/2))*6378137;
+  const key=`${w.url}|${w.layer}|${W}x${H}|${mx(lo0).toFixed(0)},${my(la0).toFixed(0)},${mx(lo1).toFixed(0)},${my(la1).toFixed(0)}`;
+  if(key!==wmsKey){clearTimeout(wmsT);wmsT=setTimeout(()=>{const u=`${w.url}${w.url.includes('?')?'&':'?'}SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${encodeURIComponent(w.layer)}&STYLES=&SRS=EPSG:3857&BBOX=${mx(lo0)},${my(la0)},${mx(lo1)},${my(la1)}&WIDTH=${Math.round(W)}&HEIGHT=${Math.round(H)}&FORMAT=image/png&TRANSPARENT=true`;
+    const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{wmsImg={im,key};redraw()};im.src=u;wmsKey=key},250)}
+  if(wmsImg&&wmsImg.key===wmsKey){g.globalAlpha=w.op??.7;g.drawImage(wmsImg.im,0,0,W,H);g.globalAlpha=1}}
+/* vetores */
+function drawVecs(g,W,H){const[laB,loL]=U(0,H),[laT,loR]=U(W,0);for(const v of VECS){if(!v.show)continue;g.strokeStyle=v.cor;g.fillStyle=v.cor;g.lineWidth=+v.w||1;
+  for(const f of v.feats){const b=f.bb;if(b[2]<loL||b[0]>loR||b[3]<laB||b[1]>laT)continue;
+    if(f.t==='pt'){const[x,y]=P(f.c[0][1],f.c[0][0]);g.beginPath();g.arc(x,y,Math.max(2,+v.w||2),0,7);g.fill();continue}
+    g.beginPath();f.c.forEach((p,i)=>{const[x,y]=P(p[1],p[0]);i?g.lineTo(x,y):g.moveTo(x,y)});if(f.t==='P')g.closePath();g.stroke()}}}
+/* marcadores */
+function marker(g,x,y,s,shape){g.beginPath();if(shape==='Caixa')g.rect(x-s,y-s,2*s,2*s);else if(shape==='Triângulo'){g.moveTo(x,y-s*1.3);g.lineTo(x+s*1.1,y+s*.8);g.lineTo(x-s*1.1,y+s*.8);g.closePath()}else if(shape==='Losango'){g.moveTo(x,y-s*1.3);g.lineTo(x+s,y);g.lineTo(x,y+s*1.3);g.lineTo(x-s,y);g.closePath()}else g.arc(x,y,s,0,7)}
 function drawMap(){const W=box.clientWidth,H=box.clientHeight;if(!W)return;if(!V||fitTo){fit(fitTo);fitTo=null}const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
-  const ink='#222831';g.fillStyle='#e3ebf3';g.fillRect(0,0,W,H);
-  const step=[.005,.01,.02,.05,.1,.2,.5,1,2,5,10].find(s=>s*V.k>90)||10,[aT,oL]=U(0,0),[aB,oR]=U(W,H);g.font='11px Geist,system-ui';g.lineWidth=1;g.strokeStyle='rgba(31,95,153,.18)';g.fillStyle='#5a6b80';
+  const ink='#222831',vis=VIS();g.fillStyle=vis.fundo==='none'?'#e3ebf3':'#dfe8f1';g.fillRect(0,0,W,H);
+  const hasBase=drawBase(g,W,H);if(!BASE[vis.fundo]?.u)$('#mp-attr').textContent=D.wms&&D.wms.on?'WMS: '+D.wms.layer:'';
+  drawWMS(g,W,H);drawVecs(g,W,H);
+  const step=[.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20].find(s=>s*V.k>90)||20,[aT,oL]=U(0,0),[aB,oR]=U(W,H);g.font='11px Arial';g.lineWidth=1;g.strokeStyle=hasBase?'rgba(15,36,64,.15)':'rgba(31,95,153,.18)';g.fillStyle='#4a5b70';
   for(let o=Math.ceil(oL/step)*step;o<=oR;o+=step){const[x]=P(V.la,o);g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();g.fillText(dms(o,0).replace(/\.\d+"/,'"'),x+3,H-30)}
   for(let a=Math.floor(aT/step)*step;a>=aB;a-=step){const[,y]=P(a,V.lo);g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();g.fillText(dms(a,1).replace(/\.\d+"/,'"'),4,y-3)}
   drawOVL(g);
   plotted().forEach(o=>{const c=contour(o);if(!c.length)return;g.beginPath();c.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle=colorOf(o)+(OVL?'10':'2a');g.fill();g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke();
     (o.extra||[]).forEach(l=>{const e=contour(o,+l);if(!e.length)return;g.beginPath();e.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.setLineDash([6,4]);g.lineWidth=1.5;g.stroke();g.setLineDash([]);const[lx,ly]=P(e[0][0],e[0][1]);g.fillStyle=colorOf(o);g.font='11px Arial';g.fillText(l+' dBu',lx+4,ly-4)})});
-  shown().forEach(o=>{const[x,y]=P(o.lat,o.lon),on=sel.has(o.uid);g.fillStyle=+o.onoff?colorOf(o):'#888';g.strokeStyle=ink;g.lineWidth=on?3:1.5;g.beginPath();
-    if(o.tipo==='Box')g.rect(x-6,y-6,12,12);else{g.moveTo(x,y-10);g.lineTo(x+8,y+6);g.lineTo(x-8,y+6);g.closePath()}g.fill();g.stroke();
-    if(+o.az&&o.pad&&o.pad!=='omni'){const t=(o.az-90)*rad;g.beginPath();g.moveTo(x,y);g.lineTo(x+22*Math.cos(t),y+22*Math.sin(t));g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke()}
-    if($('#mp-lb').checked){const t=`${o.resultado||o.mun} · ch ${o.canal}`;g.font='500 12px Geist,system-ui';const tw=g.measureText(t).width;g.fillStyle='rgba(11,11,13,.82)';g.fillRect(x+11,y-9,tw+10,18);g.fillStyle='#fff';g.fillText(t,x+16,y+4)}});
+  shown().forEach(o=>{const t=vis.types[o.tipo]||VDEF.types.FM,[x,y]=P(o.lat,o.lon),on=sel.has(o.uid),s=Math.max(3,+t.w||5);
+    if(+o.az&&o.pad&&o.pad!=='omni'){const a=(o.az-90)*rad;g.beginPath();g.moveTo(x,y);g.lineTo(x+(s+16)*Math.cos(a),y+(s+16)*Math.sin(a));g.strokeStyle=t.color;g.lineWidth=2;g.stroke()}
+    marker(g,x,y,s,t.shape);g.fillStyle=+o.onoff?t.color:'#999';g.fill();g.strokeStyle=on?'#ff4f00':ink;g.lineWidth=on?3:1.2;g.stroke();
+    if(vis.lb&&t.lab){const v=o[t.lab];if(v!==''&&v!=null){const txt=t.lab==='freq'?fmtNum(v)+' MHz':t.lab==='canal'?'ch '+v:String(v),fs=+vis.fs||12;g.font=`${fs}px Arial`;const tw=g.measureText(txt).width;g.fillStyle='rgba(255,255,255,.85)';g.fillRect(x+s+3,y-fs*.75,tw+6,fs*1.35);g.fillStyle=ink;g.fillText(txt,x+s+6,y+fs*.35)}}});
   if(pts.length){g.strokeStyle='#ff4f00';g.lineWidth=2;g.setLineDash([6,4]);g.beginPath();pts.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.setLineDash([]);pts.forEach(p=>{const[x,y]=P(p[0],p[1]);g.fillStyle='#ff4f00';g.beginPath();g.arc(x,y,4,0,7);g.fill()})}
-  const km=[.1,.2,.5,1,2,5,10,20,50,100,200,500].find(k=>k/111.32*V.k>70)||500;$('#mp-sci').style.width=(km/111.32*V.k).toFixed(0)+'px';$('#mp-sct').textContent=km+' km';
-  if(!shown().length){g.fillStyle=ink;g.font='15px Geist,system-ui';g.fillText('Nenhum objeto com coordenadas nesta rede.',20,30)}
+  const kpk=V.k/111.32,km=[.05,.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000].find(k=>k*kpk>70)||2000;$('#mp-sci').style.width=(km*kpk).toFixed(0)+'px';$('#mp-sct').textContent=km+' km';
+  if(!shown().length){g.fillStyle=ink;g.font='15px Arial';g.fillText('Nenhum objeto visível nesta rede (veja Opções de Visualização).',20,30)}
   objPanel()}
-function objPanel(){const s=selected().filter(o=>shown().includes(o));$('#mp-obj').innerHTML=(mode==='dist'?`<p><b>Medindo:</b> clique em dois ou mais pontos. ${pts.length>1?`Total: <b>${pts.slice(1).reduce((a,p,i)=>a+hav(pts[i][0],pts[i][1],p[0],p[1]),0).toFixed(2)} km</b>, azimute ${brg(pts[0][0],pts[0][1],pts[1][0],pts[1][1]).toFixed(1)}°`:''}</p>`:mode==='add'?'<p><b>Clique no mapa</b> onde ficará o novo objeto.</p>':'')+
-  s.map(o=>`<div style="border-top:1px solid var(--ln);padding:8px 0"><b>${esc(o.resultado||o.mun)}</b><br><span class="mu sm-t">${esc(o.tipo)} · ch ${esc(o.canal)} · ${esc(fmtNum(o.freq))} MHz · ${esc(fmtNum(o.erp))} kW<br>${dms(o.lat,1)}<br>${dms(o.lon,0)}</span><div class="row" style="margin-top:6px"><button class="sm" data-ed="${esc(o.uid)}">Parâmetros</button><button class="sm" data-pl="${esc(o.uid)}">${net().plot.includes(o.uid)?'Ocultar Contorno':'Plotar Contorno'}</button></div></div>`).join('')}
+function objPanel(){const s=selected().filter(o=>shown().includes(o));$('#mp-obj').innerHTML=(mode==='dist'?`<p><b>Distância:</b> clique em dois ou mais pontos. ${pts.length>1?`Total: <b>${pts.slice(1).reduce((a,p,i)=>a+hav(pts[i][0],pts[i][1],p[0],p[1]),0).toFixed(2)} km</b>, azimute ${brg(pts[0][0],pts[0][1],pts[1][0],pts[1][1]).toFixed(1)}°`:''}</p>`:mode==='add'?'<p><b>Clique no mapa</b> onde ficará o novo objeto.</p>':mode==='inf'?'<p><b>Clique num objeto</b> para ver as informações.</p>':'')+
+  s.map(o=>`<div style="border-top:1px solid var(--ln);padding:8px 0"><b>${esc(o.resultado||o.mun)}</b><br><span class="mu sm-t">${esc(o.tipo)} · ch ${esc(o.canal)} · ${esc(fmtNum(o.freq))} MHz · ${esc(fmtNum(o.erp))} kW<br>${dms(o.lat,1)}<br>${dms(o.lon,0)}${o.elev!==''&&o.elev!=null?`<br>elevação ${esc(o.elev)} m · HMNT ${esc(o.hmnt)} m`:''}</span><div class="row" style="margin-top:6px"><button class="sm" data-ed="${esc(o.uid)}">Parâmetros</button><button class="sm" data-pl="${esc(o.uid)}">${net().plot.includes(o.uid)?'Ocultar Contorno':'Plotar Contorno'}</button></div></div>`).join('')}
 $('#mp-obj').addEventListener('click',e=>{const ed=e.target.dataset.ed,pl=e.target.dataset.pl;if(ed)editObj(net().objs.find(o=>o.uid===ed));if(pl){const n=net();n.plot.includes(pl)?n.plot=n.plot.filter(u=>u!==pl):n.plot.push(pl);save();drawMap()}});
-box.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,la:V.la,lo:V.lo,m:false};box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,la:V.la,lo:V.lo,S:SW(),m:false};box.setPointerCapture(e.pointerId)});
 box.addEventListener('pointermove',e=>{const r=box.getBoundingClientRect(),[la,lo]=U(e.clientX-r.left,e.clientY-r.top);
-  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.m=true;if(drag.m){V.la=drag.la+dy/V.k;V.lo=drag.lo-dx/(V.k*Math.cos(V.la*rad));drawMap()}return}
-  let best=null,bv=-1e9;shown().filter(o=>+o.onoff&&o.tipo!=='Box').forEach(o=>{const v=Eat(o,la,lo);if(v>bv){bv=v;best=o}});
-  $('#mp-ro').textContent=`[${dms(la,1)}] [${dms(lo,0)}]`+(best?` [${bv.toFixed(1)} dBµV/m · ${best.resultado||best.mun}]`:'')});
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.m=true;if(drag.m){V.la=IMY(MY(drag.la)-dy/drag.S);V.lo=drag.lo-dx/drag.S*360;drawMap()}return}
+  let best=null,bv=-1e9;shown().filter(o=>+o.onoff&&o.tipo!=='Box').forEach(o=>{const v=Eat(o,la,lo);if(v>bv){bv=v;best=o}});const el=elev(la,lo),z=Math.round(Math.log2(SW()/256));
+  $('#mp-ro').textContent=`[${dms(la,1)}] [${dms(lo,0)}] [${el==null?'–':el.toFixed(0)+' m'}][lvl:${z}]`+(best?` [${bv.toFixed(1)} dBµV/m · ${best.resultado||best.mun}]`:'')});
 box.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||d.m)return;const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,[la,lo]=U(x,y);
   if(mode==='dist'){pts.push([la,lo]);drawMap();return}
   if(mode==='add'){mode='';editObj(null,{lat:la,lon:lo});drawMap();return}
-  const hit=shown().find(o=>{const[px,py]=P(o.lat,o.lon);return Math.hypot(px-x,py-y)<14});if(hit){e.shiftKey?(sel.has(hit.uid)?sel.delete(hit.uid):sel.add(hit.uid)):(sel=new Set([hit.uid]))}else sel.clear();drawMap()});
-box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,[la,lo]=U(x,y),f=e.deltaY<0?1.25:.8;V.k*=f;const[la2,lo2]=U(x,y);V.la+=la-la2;V.lo+=lo-lo2;drawMap()},{passive:false});
+  const hit=shown().find(o=>{const[px,py]=P(o.lat,o.lon);return Math.hypot(px-x,py-y)<14});if(hit){e.shiftKey?(sel.has(hit.uid)?sel.delete(hit.uid):sel.add(hit.uid)):(sel=new Set([hit.uid]));if(mode==='inf'){mode='';editObj(hit)}}else sel.clear();drawMap()});
+box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,[la,lo]=U(x,y),f=e.deltaY<0?1.25:.8;V.k*=f;const[la2,lo2]=U(x,y);V.lo+=lo-lo2;V.la=IMY(MY(V.la)+MY(la)-MY(la2));drawMap()},{passive:false});
 $('#mp-in').onclick=()=>{V.k*=1.4;drawMap()};$('#mp-out').onclick=()=>{V.k/=1.4;drawMap()};
 $('#mp-fit').onclick=()=>{fitTo=shown();drawMap()};
 $('#mp-dist').onclick=()=>{mode=mode==='dist'?'':'dist';pts=[];$('#mp-dist').setAttribute('aria-pressed',mode==='dist');drawMap()};
 $('#mp-tg').onclick=()=>{$('#mp-wrap').classList.toggle('closed');requestAnimationFrame(drawMap)};
-$('#mp-pred').onclick=()=>{$('#mp-ct').checked=!$('#mp-ct').checked;drawMap()};
-$('#mp-vis').onclick=()=>{$('#mp-lb').checked=!$('#mp-lb').checked;drawMap()};
-$('#mp-inf').onclick=()=>{if(!selected().length)$('#mp-obj').innerHTML='<p class="mu">Clique num objeto do mapa para ver as informações. Shift+clique seleciona vários.</p>';else objPanel();$('#mp-obj').scrollIntoView({block:'nearest'})};
+$('#mp-inf').onclick=()=>{mode=mode==='inf'?'':'inf';drawMap()};
 $('#mp-add').onclick=()=>{mode='add';drawMap()};
-['#mp-ct','#mp-lb','#mp-off'].forEach(s=>$(s).onchange=drawMap);
 const ro3=new ResizeObserver(()=>{if(!$('#v-mapa').hidden&&V)drawMap()});ro3.observe(box);
+
+/* Opções de Visualização */
+$('#mp-vis').onclick=()=>{const v=VIS();dlg('Opções de Visualização',`<div class="row" style="margin-bottom:10px"><button class="pri" data-up>Atualizar</button></div>
+  <table class="ptab" style="max-width:520px"><thead><tr><th>Parâmetro</th><th>Valor</th></tr></thead><tbody>
+  <tr><td>Fundo:</td><td><select id="vo-f">${Object.entries(BASE).map(([k,b])=>`<option value="${k}" ${v.fundo===k?'selected':''}>${b.n}</option>`).join('')}</select></td></tr>
+  <tr><td>Tamanho da Letra da Legenda:</td><td><input id="vo-fs" value="${esc(v.fs)}"></td></tr>
+  <tr><td>Contornos plotados:</td><td><input type="checkbox" id="vo-ct" ${v.ct?'checked':''} style="width:16px;min-height:16px"></td></tr>
+  <tr><td>Rótulos:</td><td><input type="checkbox" id="vo-lb" ${v.lb?'checked':''} style="width:16px;min-height:16px"></td></tr>
+  <tr><td>Objetos desativados:</td><td><input type="checkbox" id="vo-off" ${v.off?'checked':''} style="width:16px;min-height:16px"></td></tr></tbody></table>
+  <div class="scroll" style="margin-top:14px"><table class="ptab" style="max-width:none"><thead><tr><th>Objeto</th><th>Exibir</th><th>Tipo</th><th>Cor</th><th>Largura</th><th>Legenda</th></tr></thead><tbody>${TYPES.map(t=>{const x=v.types[t];return `<tr data-t="${t}"><td>${t}</td><td><input type="checkbox" data-k="show" ${x.show?'checked':''} style="width:16px;min-height:16px"></td><td><select data-k="shape">${SHAPES.map(s=>`<option ${x.shape===s?'selected':''}>${s}</option>`).join('')}</select></td><td><input type="color" data-k="color" value="${esc(x.color)}" style="width:44px;padding:0"></td><td><input data-k="w" value="${esc(x.w)}" style="width:60px"></td><td><select data-k="lab">${LABS.map(([k,l])=>`<option value="${k}" ${x.lab===k?'selected':''}>${l}</option>`).join('')}</select></td></tr>`}).join('')}</tbody></table></div>
+  <div class="row" style="margin-top:10px"><button class="pri" data-up>Atualizar</button><span id="vo-m" class="sm-t"></span></div>
+  <p class="note">Os mapas de fundo vêm da internet (OpenStreetMap, OpenTopoMap ou Esri). Na visualização dentro do claude.ai eles são bloqueados e aparece só a grade.</p>`,b=>b.querySelectorAll('[data-up]').forEach(x=>x.onclick=()=>{v.fundo=b.querySelector('#vo-f').value;v.fs=+b.querySelector('#vo-fs').value||12;v.ct=b.querySelector('#vo-ct').checked;v.lb=b.querySelector('#vo-lb').checked;v.off=b.querySelector('#vo-off').checked;
+    b.querySelectorAll('tr[data-t]').forEach(tr=>{const o=v.types[tr.dataset.t];tr.querySelectorAll('[data-k]').forEach(i=>{o[i.dataset.k]=i.type==='checkbox'?i.checked:i.dataset.k==='w'?(+i.value||5):i.value})});save();drawMap();b.querySelector('#vo-m').innerHTML='<span class="ok">Atualizado.</span>'}))};
+
+/* Opções Vetoriais */
+function simplify(r,tol){if(r.length<50)return r;const o=[r[0]];for(let i=1;i<r.length-1;i++){const p=o[o.length-1];if(Math.abs(r[i][0]-p[0])+Math.abs(r[i][1]-p[1])>tol)o.push(r[i])}o.push(r[r.length-1]);return o}
+function feat(t,c){const xs=c.map(p=>p[0]),ys=c.map(p=>p[1]);return {t,c,bb:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}}
+function parseShp(buf){const dv=new DataView(buf),out=[];let o=100;while(o+12<=buf.byteLength){const len=dv.getInt32(o+4)*2,c=o+8,t=dv.getInt32(c,true),b=t%10;
+    if(b===1)out.push(feat('pt',[[dv.getFloat64(c+4,true),dv.getFloat64(c+12,true)]]));
+    else if(b===3||b===5){const np=dv.getInt32(c+36,true),nP=dv.getInt32(c+40,true),parts=[];for(let i=0;i<np;i++)parts.push(dv.getInt32(c+44+4*i,true));const p0=c+44+4*np;
+      for(let i=0;i<np;i++){const s=parts[i],e=i+1<np?parts[i+1]:nP,ring=[];for(let k=s;k<e;k++)ring.push([dv.getFloat64(p0+16*k,true),dv.getFloat64(p0+16*k+8,true)]);if(ring.length)out.push(feat(b===5?'P':'L',ring))}}
+    else if(b===8){const nP=dv.getInt32(c+36,true);for(let k=0;k<nP;k++)out.push(feat('pt',[[dv.getFloat64(c+40+16*k,true),dv.getFloat64(c+48+16*k,true)]]))}
+    if(len<=0)break;o=c+len}return out}
+function parseKML(txt){const d=new DOMParser().parseFromString(txt,'text/xml'),out=[];for(const el of d.getElementsByTagName('coordinates')){const c=el.textContent.trim().split(/\s+/).map(s=>s.split(',').map(Number)).filter(p=>p.length>=2&&isFinite(p[0])&&isFinite(p[1])).map(p=>[p[0],p[1]]);
+    if(!c.length)continue;const par=el.parentNode.nodeName.replace(/^.*:/,'');out.push(feat(par==='Point'?'pt':par==='LinearRing'?'P':'L',c))}return out}
+function parseGeo(txt){const j=JSON.parse(txt),out=[],add=(g)=>{if(!g)return;const t=g.type,c=g.coordinates;if(t==='Point')out.push(feat('pt',[c]));else if(t==='MultiPoint')c.forEach(p=>out.push(feat('pt',[p])));else if(t==='LineString')out.push(feat('L',c));else if(t==='MultiLineString')c.forEach(l=>out.push(feat('L',l)));else if(t==='Polygon')c.forEach(r=>out.push(feat('P',r)));else if(t==='MultiPolygon')c.forEach(p=>p.forEach(r=>out.push(feat('P',r))));else if(t==='GeometryCollection')g.geometries.forEach(add)};
+  (j.type==='FeatureCollection'?j.features.map(f=>f.geometry):j.type==='Feature'?[j.geometry]:[j]).forEach(add);return out}
+async function unzipFiles(buf){const dv=new DataView(buf),out=[];let e=buf.byteLength-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('ZIP inválido');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const dec=new TextDecoder();
+  for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=dec.decode(new Uint8Array(buf,p+46,nl));p+=46+nl+xl+cl;
+    const lnl=dv.getUint16(lo+26,true),lxl=dv.getUint16(lo+28,true),raw=new Uint8Array(buf,lo+30+lnl+lxl,cs);let data;
+    if(m===0)data=raw.slice().buffer;else if(m===8){if(typeof DecompressionStream==='undefined')throw new Error('navegador sem suporte a ZIP compactado');data=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()}else continue;out.push({name,data})}return out}
+async function readVecFiles(files){const list=[];for(const f of files)list.push({name:f.name,data:await f.arrayBuffer()});const all=[];
+  for(const f of list.slice()){if(/\.(zip|kmz)$/i.test(f.name)){(await unzipFiles(f.data)).forEach(x=>all.push(x))}else all.push(f)}
+  const res=[],dec=new TextDecoder();for(const f of all){const nm2=f.name.split('/').pop();let feats=null;
+    if(/\.shp$/i.test(nm2))feats=parseShp(f.data);else if(/\.kml$/i.test(nm2))feats=parseKML(dec.decode(f.data));else if(/\.(geo)?json$/i.test(nm2))feats=parseGeo(dec.decode(f.data));if(!feats)continue;
+    if(feats.some(x=>Math.abs(x.bb[0])>180||Math.abs(x.bb[1])>90))throw new Error(`${nm2}: coordenadas projetadas. Converta para WGS84 / SIRGAS 2000 geográfico (graus) e carregue de novo.`);
+    const tot=feats.reduce((a,x)=>a+x.c.length,0),tol=tot>300000?.002:tot>80000?.0007:0;if(tol)feats.forEach(x=>{if(x.t!=='pt'){x.c=simplify(x.c,tol)}});res.push({id:'v'+uid(),nome:nm2,show:true,cor:HUES[(VECS.length+res.length)%HUES.length],w:2,feats})}return res}
+$('#mp-vet').onclick=()=>{const draw=b=>{b.querySelector('#vt').innerHTML=VECS.length?`<table class="ptab" style="max-width:640px"><thead><tr><th>#</th><th>Vetor</th><th>Exibir</th><th>Cor</th><th>Largura</th><th>Deletar</th></tr></thead><tbody>${VECS.map((v,i)=>`<tr data-v="${esc(v.id)}"><td>${i+1}</td><td>${esc(v.nome)} <span class="mu">(${v.feats.length})</span></td><td><input type="checkbox" data-k="show" ${v.show?'checked':''} style="width:16px;min-height:16px"></td><td><input type="color" data-k="cor" value="${esc(v.cor)}" style="width:44px;padding:0"></td><td><input data-k="w" value="${esc(v.w)}" style="width:60px"></td><td><input type="checkbox" data-k="del" style="width:16px;min-height:16px"></td></tr>`).join('')}</tbody></table>`:'<p class="mu">Nenhum vetor carregado.</p>'};
+  dlg('Meus Vetores',`<div id="vt"></div><div class="row" style="margin-top:10px"><button id="vu">Atualizar</button></div><h2 style="margin-top:22px">Carregar Arquivo Vetorial</h2><div class="row" style="margin-top:10px;align-items:center"><label style="flex-direction:row">ShapeFile (shp+shx+dbf), ZIP, KML/KMZ ou GeoJSON: <input type="file" id="vf" multiple accept=".shp,.shx,.dbf,.prj,.zip,.kml,.kmz,.geojson,.json" style="width:auto;border:0"></label></div><div class="row" style="margin-top:10px"><button class="pri" id="vc">Carregar</button><span id="vm" class="sm-t"></span></div><p class="note">Coordenadas em graus (WGS84 / SIRGAS 2000). Arquivos grandes são simplificados para desenhar rápido. Os vetores ficam salvos neste navegador.</p>`,b=>{draw(b);
+   b.querySelector('#vu').onclick=()=>{b.querySelectorAll('tr[data-v]').forEach(tr=>{const v=VECS.find(x=>x.id===tr.dataset.v);tr.querySelectorAll('[data-k]').forEach(i=>{if(i.dataset.k==='del'){if(i.checked)v._del=true}else v[i.dataset.k]=i.type==='checkbox'?i.checked:i.dataset.k==='w'?(+i.value||1):i.value})});VECS=VECS.filter(v=>!v._del);IDB.set('vecs',VECS);draw(b);drawMap()};
+   b.querySelector('#vc').onclick=async()=>{const fs=b.querySelector('#vf').files,m=b.querySelector('#vm');if(!fs.length){m.innerHTML='<span class="bad">Escolha os arquivos.</span>';return}m.textContent='Lendo…';
+     try{const r=await readVecFiles(fs);if(!r.length){m.innerHTML='<span class="bad">Nenhum .shp, .kml ou .geojson encontrado.</span>';return}VECS.push(...r);const ok=await IDB.set('vecs',VECS);draw(b);m.innerHTML=`<span class="ok">${r.length} camada(s) carregada(s)${ok?'':' (não foi possível salvar no navegador; valem só nesta sessão)'}.</span>`;drawMap()}catch(e){m.innerHTML=`<span class="bad">${esc(e.message||e)}</span>`}}})};
+
+/* WMS */
+$('#mp-wms').onclick=()=>{const w=D.wms||{url:'',layer:'',op:.7,on:false};dlg('Buscar Imagens WMS',`<form class="ff" id="wf"><label style="grid-column:1/-1">Endereço do serviço WMS<input name="url" value="${esc(w.url)}" placeholder="https://servidor/geoserver/wms"></label><label>Camada<input name="layer" value="${esc(w.layer)}" list="wl"><datalist id="wl"></datalist></label><label>Opacidade (0–1)<input name="op" value="${esc(w.op??.7)}"></label></form>
+  <div class="row" style="margin-top:12px"><button id="wc">Buscar camadas</button><button class="pri" id="wa">Exibir no mapa</button><button id="wd">Desativar</button><span id="wm" class="sm-t"></span></div><p class="note">Informe um serviço WMS que aceite EPSG:3857 (por exemplo, do IBGE ou da sua empresa). O navegador busca as imagens direto do servidor; a visualização no claude.ai bloqueia esse acesso.</p>`,b=>{const f=b.querySelector('#wf'),m=b.querySelector('#wm');
+  b.querySelector('#wc').onclick=async()=>{const u=f.url.value.trim();if(!u)return;m.textContent='Consultando…';try{const r=await fetch(`${u}${u.includes('?')?'&':'?'}SERVICE=WMS&REQUEST=GetCapabilities`);const x=new DOMParser().parseFromString(await r.text(),'text/xml');const names=[...x.querySelectorAll('Layer > Name')].map(n=>n.textContent);b.querySelector('#wl').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');m.innerHTML=`<span class="ok">${names.length} camada(s). Escolha no campo Camada.</span>`}catch(e){m.innerHTML='<span class="bad">Não consegui consultar o serviço (endereço, CORS ou rede).</span>'}};
+  b.querySelector('#wa').onclick=()=>{D.wms={url:f.url.value.trim(),layer:f.layer.value.trim(),op:Math.min(1,Math.max(0,+f.op.value||.7)),on:true};wmsKey='';save();drawMap();m.innerHTML='<span class="ok">WMS ativado.</span>'};
+  b.querySelector('#wd').onclick=()=>{if(D.wms)D.wms.on=false;save();drawMap();m.textContent='WMS desativado.'}})};
+
+/* Predições */
+function setPred(id){const p=PREDS.find(x=>x.id===id);D.curPred=p?p.id:null;save();if(!p){OVL=null;return}const K=KIND[p.kind]||KIND.dbu;OVL={...p,v:Float32Array.from(p.v,x=>x==null?NaN:x),col:ramp(K.st),leg:K.leg||K.st.map(x=>[x[1],`≥ ${x[0]} ${K.u}`])}}
+$('#mp-pred').onclick=()=>{let arch=false;const draw=b=>{const cur=PREDS.find(p=>p.id===D.curPred),L=PREDS.filter(p=>!!p.arch===arch);
+  b.querySelector('#pc').innerHTML=`<p style="font-size:15px">${cur?`<b>${esc(cur.nome)}</b> <span class="mu">(${esc((D.nets.find(n=>n.id===cur.net)||{}).nome||'')})</span>`:'<span class="mu">Nenhuma predição selecionada.</span>'}</p>`;
+  b.querySelector('#pl').innerHTML=`<table class="ptab" style="max-width:820px"><thead><tr><th>Última Modificação</th><th>Nome</th><th>Rede</th><th>Ação</th></tr></thead><tbody>${L.map(p=>`<tr data-p="${esc(p.id)}" ${p.id===D.curPred?'style="background:#cfe3f7"':''}><td>${new Date(p.t).toLocaleString('pt-BR')}</td><td><a href="#" data-a="sel">${esc(p.nome)}</a></td><td>${esc((D.nets.find(n=>n.id===p.net)||{}).nome||'–')}</td><td><a href="#" data-a="arc">${arch?'Restaurar':'Arquivar'}</a> | <a href="#" data-a="del">Eliminar</a></td></tr>`).join('')||`<tr><td colspan="4" class="mu">Nenhuma predição ${arch?'arquivada':'salva'}. Gere uma pelo menu da Rede: Downlink (dBu/dBm), Uplink (dBm) ou Mapear Interferência.</td></tr>`}</tbody></table>`};
+  dlg('Predições',`<h3>Predição Atual</h3><div id="pc"></div><div class="row"><button id="pd">Deselecionar</button><button id="pr2">Renomear</button><button id="pe">Enviar para…</button></div><div id="px" style="margin-top:8px"></div>
+   <div class="row" style="margin-top:18px;justify-content:space-between;align-items:center"><h3>Predições Existentes</h3><label class="ck" style="padding:0"><input type="checkbox" id="pa">Mostrar arquivadas</label></div><div id="pl" style="margin-top:8px"></div>`,b=>{draw(b);
+   b.querySelector('#pa').onchange=e=>{arch=e.target.checked;draw(b)};
+   b.querySelector('#pl').onclick=e=>{const a=e.target.dataset.a;if(!a)return;e.preventDefault();const id=e.target.closest('tr').dataset.p,p=PREDS.find(x=>x.id===id);
+     if(a==='sel'){if(p.net!==D.cur&&D.nets.some(n=>n.id===p.net))switchNet(p.net);setPred(id);fitTo=null;V=null;IDB.set('preds',PREDS);location.hash==='#mapa'?(legend(),drawMap()):location.hash='mapa';draw(b)}
+     if(a==='arc'){p.arch=!p.arch;if(p.arch&&D.curPred===id)setPred(null);IDB.set('preds',PREDS);legend();drawMap();draw(b)}
+     if(a==='del'){const x=b.querySelector('#px');x.innerHTML=`<p>Eliminar <b>${esc(p.nome)}</b>? Não dá para desfazer. <button class="sm pri" id="py">Eliminar</button> <button class="sm" id="pn">Cancelar</button></p>`;x.querySelector('#pn').onclick=()=>x.innerHTML='';x.querySelector('#py').onclick=()=>{PREDS=PREDS.filter(q=>q!==p);if(D.curPred===id)setPred(null);IDB.set('preds',PREDS);x.innerHTML='';legend();drawMap();draw(b)}}};
+   b.querySelector('#pd').onclick=()=>{setPred(null);legend();drawMap();draw(b)};
+   b.querySelector('#pr2').onclick=()=>{const p=PREDS.find(x=>x.id===D.curPred);if(!p)return;const x=b.querySelector('#px');x.innerHTML=`<form class="row" id="rf"><label style="flex:1">Novo nome<input name="n" value="${esc(p.nome)}" required></label><button class="pri">Salvar</button></form>`;x.querySelector('#rf').onsubmit=e=>{e.preventDefault();p.nome=e.target.n.value;p.t=Date.now();IDB.set('preds',PREDS);x.innerHTML='';setPred(p.id);legend();draw(b)}};
+   b.querySelector('#pe').onclick=()=>{const p=PREDS.find(x=>x.id===D.curPred);if(!p)return;const x=b.querySelector('#px');x.innerHTML=`<div class="row"><label style="flex:1">Copiar para a rede<select id="pn2">${D.nets.map(n=>`<option value="${esc(n.id)}">${esc(n.nome)}</option>`).join('')}</select></label><button class="pri" id="pk">Copiar</button><button id="ps">Exportar Shapefile</button></div>`;
+     x.querySelector('#pk').onclick=()=>{const q={...p,id:'p'+uid(),net:x.querySelector('#pn2').value,t:Date.now()};PREDS.unshift(q);IDB.set('preds',PREDS);x.innerHTML='<p class="ok">Copiada.</p>';draw(b)};x.querySelector('#ps').onclick=()=>ACT.shp_pred()}})};
+
+/* Imprimir Mapa */
+$('#mp-prt').onclick=()=>dlg('Imprimir Mapa',`<form class="ff" id="mf3"><label style="grid-column:1/-1">Título<input name="t" value="Relatório do Mapa"></label><label style="grid-column:1/-1">Texto<textarea name="x" style="min-height:80px"></textarea></label></form><div class="row" style="margin-top:12px"><button class="pri" id="pg">Executar</button><span id="pm2" class="sm-t"></span></div><div id="pv2" style="margin-top:12px"></div>`,b=>b.querySelector('#pg').onclick=async()=>{
+  const f=b.querySelector('#mf3'),m=b.querySelector('#pm2');let src=null;try{src=cv.toDataURL('image/png')}catch(e){const fb=VIS().fundo;VIS().fundo='none';drawMap();src=cv.toDataURL('image/png');VIS().fundo=fb;drawMap();m.textContent='O mapa de fundo não pôde ser incluído (restrição do servidor de mapas).'}
+  const im=new Image();im.src=src;await im.decode();const Wc=1754,Hc=1240,c=document.createElement('canvas');c.width=Wc;c.height=Hc;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,Wc,Hc);
+  g.fillStyle='#0f2440';g.fillRect(0,0,Wc,90);g.fillStyle='#fff';g.font='34px Arial';g.fillText(f.t.value||'Relatório do Mapa',40,58);g.font='18px Arial';g.textAlign='right';g.fillText(`Radiar · ${net().nome} · ${new Date().toLocaleString('pt-BR')}`,Wc-40,58);g.textAlign='left';
+  const mw=1300,mh=Math.min(1000,mw*im.height/im.width);g.drawImage(im,40,120,mw,mh);g.strokeStyle='#999';g.strokeRect(40,120,mw,mh);
+  let y=140;const x0=1370,wrap=(t,sz,col)=>{g.font=`${sz}px Arial`;g.fillStyle=col||'#222';for(const para of String(t).split('\n')){let line='';for(const w of para.split(' ')){const tl=line?line+' '+w:w;if(g.measureText(tl).width>340){g.fillText(line,x0,y);y+=sz*1.35;line=w}else line=tl}if(line){g.fillText(line,x0,y);y+=sz*1.35}}};
+  if(f.x.value)wrap(f.x.value,18),y+=12;
+  if(OVL){wrap(OVL.title||OVL.nome,18,'#0f2440');OVL.leg.forEach(([cl,t])=>{g.fillStyle=cl;g.fillRect(x0,y-14,22,16);g.strokeStyle='#888';g.strokeRect(x0,y-14,22,16);g.fillStyle='#222';g.font='16px Arial';g.fillText(t,x0+32,y);y+=26});y+=10}
+  wrap('Objetos',18,'#0f2440');shown().slice(0,22).forEach(o=>{g.fillStyle=(VIS().types[o.tipo]||{}).color||'#333';g.beginPath();g.arc(x0+8,y-6,7,0,7);g.fill();g.fillStyle='#222';g.font='15px Arial';g.fillText(`${o.resultado||o.mun} · ${o.tipo} ch ${o.canal} · ${fmtNum(+o.erp)} kW`.slice(0,46),x0+24,y);y+=22});
+  g.font='13px Arial';g.fillStyle='#666';g.fillText($('#mp-attr').textContent||'',40,Hc-30);g.fillText(`Escala ${$('#mp-sct').textContent} (barra no mapa) · projeção Web Mercator · coordenadas WGS84`,40,Hc-12);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));const url=URL.createObjectURL(blob);b.querySelector('#pv2').innerHTML=`<img src="${url}" alt="Prévia da impressão" style="width:100%;border:1px solid var(--ln)"><div class="row" style="margin-top:10px"><button class="pri" id="pb">Baixar PNG</button><button id="pp">Imprimir / salvar PDF</button><span id="pm3" class="sm-t"></span></div>`;
+  b.querySelector('#pb').onclick=async()=>{const nm3=fname(f.t.value||'mapa')+'.png',dn=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;if(dn){try{await dn.save({filename:nm3,data:blob});b.querySelector('#pm3').textContent='Salvo.'}catch(e){b.querySelector('#pm3').textContent='Download não concluído.'}return}const a=document.createElement('a');a.href=url;a.download=nm3;document.body.append(a);a.click();a.remove()};
+  b.querySelector('#pp').onclick=()=>{const w=window.open('','_blank');if(!w){b.querySelector('#pm3').textContent='Impressão bloqueada aqui; use “Baixar PNG” ou a versão instalada.';return}w.document.write(`<title>${esc(f.t.value)}</title><style>@page{size:A4 landscape;margin:8mm}body{margin:0}img{width:100%}</style><img src="${url}" onload="setTimeout(()=>print(),200)">`);w.document.close()}});
+
+/* Vista 3D */
+$('#mp-3d').onclick=()=>{const W=box.clientWidth,H=box.clientHeight,[la0,lo0]=U(0,H),[la1,lo1]=U(W,0),cla=(la0+la1)/2,clo=(lo0+lo1)/2,half=Math.min(60,Math.max(2,hav(cla,lo0,cla,lo1)/2,hav(la0,clo,la1,clo)/2));
+  withTerrain('Vista 3D',[[cla,clo]],half*1.42,()=>{const N=110,G=[];let hmin=1e9,hmax=-1e9;for(let i=0;i<=N;i++){const row=[];for(let j=0;j<=N;j++){const y=half-2*half*i/N,x=-half+2*half*j/N,la=cla+y/110.574,lo=clo+x/(111.32*Math.cos(cla*rad)),e=elev(la,lo)??0;let ov=null;
+      if(OVL&&la>=OVL.la0&&la<=OVL.la1&&lo>=OVL.lo0&&lo<=OVL.lo1){const ii=Math.floor((la-OVL.la0)/(OVL.la1-OVL.la0)*OVL.n),jj=Math.floor((lo-OVL.lo0)/(OVL.lo1-OVL.lo0)*OVL.m);ov=OVL.col(OVL.v[Math.min(OVL.n-1,ii)*OVL.m+Math.min(OVL.m-1,jj)])}
+      row.push({x,y,e,ov});hmin=Math.min(hmin,e);hmax=Math.max(hmax,e)}G.push(row)}
+    dlg('Vista 3D',`<div class="row"><label>Rotação<input type="range" id="r3" min="0" max="359" value="20" style="padding:0"></label><label>Inclinação<input type="range" id="t3" min="20" max="80" value="50" style="padding:0"></label><label>Exagero vertical<input type="range" id="e3" min="1" max="10" value="3" style="padding:0"></label></div><canvas id="c3" width="960" height="560" style="width:100%;max-width:960px;margin-top:10px;background:#cfe0f0;border:1px solid var(--ln)"></canvas><p class="note">Relevo SRTM de ${(2*half).toFixed(0)} × ${(2*half).toFixed(0)} km em volta do centro do mapa (${Math.round(hmin)}–${Math.round(hmax)} m)${OVL?', colorido pela predição atual':''}.</p>`,b=>{
+      const c=b.querySelector('#c3'),g=c.getContext('2d'),objs=shown().filter(o=>Math.abs((o.lat-cla)*110.574)<half&&Math.abs((o.lon-clo)*111.32*Math.cos(cla*rad))<half);
+      const render=()=>{const a=+b.querySelector('#r3').value*rad,t=+b.querySelector('#t3').value*rad,ex=+b.querySelector('#e3').value,s=430/half/1.45,cx=480,cy=300;
+        const pr=(x,y,e)=>{const xr=x*Math.cos(a)-y*Math.sin(a),yr=x*Math.sin(a)+y*Math.cos(a);return [cx+xr*s,cy-yr*s*Math.cos(t)-(e-hmin)/1000*ex*s*Math.sin(t),yr]};
+        g.clearRect(0,0,960,560);const quads=[];for(let i=0;i<N;i++)for(let j=0;j<N;j++){const q=[G[i][j],G[i][j+1],G[i+1][j+1],G[i+1][j]],pp=q.map(p=>pr(p.x,p.y,p.e));quads.push({pp,d:pp.reduce((s2,p)=>s2+p[2],0),q})}
+        quads.sort((A,B)=>B.d-A.d);for(const{pp,q}of quads){const sl=(q[1].e-q[0].e+q[2].e-q[3].e)/2-(q[3].e-q[0].e+q[2].e-q[1].e)/2,sh=Math.max(-40,Math.min(40,sl*ex*.25)),hn=(q[0].e-hmin)/Math.max(1,hmax-hmin);
+          let col=`rgb(${Math.round(110+120*hn+sh)},${Math.round(150+60*hn+sh)},${Math.round(90+50*hn+sh)})`;g.beginPath();pp.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fillStyle=col;g.fill();if(q[0].ov){g.fillStyle=q[0].ov;g.fill()}}
+        objs.forEach(o=>{const x=(o.lon-clo)*111.32*Math.cos(cla*rad),y=(o.lat-cla)*110.574,e=elev(o.lat,o.lon)??0,b0=pr(x,y,e),b1=pr(x,y,e+(+o.alt||30)*ex*4);g.strokeStyle='#c4261f';g.lineWidth=3;g.beginPath();g.moveTo(b0[0],b0[1]);g.lineTo(b1[0],b1[1]);g.stroke();g.fillStyle='#fff';g.font='12px Arial';const tx=o.resultado||o.mun||'';g.fillRect(b1[0]+4,b1[1]-12,g.measureText(tx).width+6,16);g.fillStyle='#222';g.fillText(tx,b1[0]+7,b1[1]+1)})};
+      b.querySelectorAll('input[type=range]').forEach(r=>r.oninput=render);render()})})};
 
 window.RD={show(r){if(r==='banco')banco();if(r==='rede')rede();if(r==='mapa'){if(!V)fitTo=shown();legend();requestAnimationFrame(drawMap)}}};
 /* ---- relevo (AWS Terrain Tiles / SRTM, zoom 10 ≈ 150 m) ---- */
@@ -870,12 +996,14 @@ ACT.perfil=()=>{const L=net().objs.filter(o=>o.tipo!=='Box'),s=selected().filter
 let OVL=null;
 function drawOVL(g){if(!OVL)return;const{la0,lo0,la1,lo1,n,m,v,col}=OVL,dla=(la1-la0)/n,dlo=(lo1-lo0)/m;
   for(let i=0;i<n;i++)for(let j=0;j<m;j++){const c=col(v[i*m+j]);if(!c)continue;const[x0,y0]=P(la0+i*dla,lo0+j*dlo),[x1,y1]=P(la0+(i+1)*dla,lo0+(j+1)*dlo);g.fillStyle=c;g.fillRect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0)+1,Math.abs(y1-y0)+1)}}
-function legend(){$('#mp-leg').innerHTML=OVL?`<b>${esc(OVL.title)}</b>${OVL.leg.map(([c,t])=>`<div style="display:flex;gap:6px;align-items:center;margin-top:3px"><i style="width:14px;height:12px;background:${c};display:inline-block;border:1px solid #999"></i>${esc(t)}</div>`).join('')}${OVL.note?`<p class="note">${esc(OVL.note)}</p>`:''}<div class="row" style="margin-top:6px"><button class="sm" id="ov-x">Remover camada</button></div>`:'';const x=$('#ov-x');if(x)x.onclick=()=>{OVL=null;legend();drawMap()}}
+function legend(){$('#mp-leg').innerHTML=OVL?`<b>${esc(OVL.nome||OVL.title)}</b><br><span class="mu sm-t">${esc(OVL.title||'')}</span>${OVL.leg.map(([c,t])=>`<div style="display:flex;gap:6px;align-items:center;margin-top:3px"><i style="width:14px;height:12px;background:${c};display:inline-block;border:1px solid #999"></i>${esc(t)}</div>`).join('')}${OVL.note?`<p class="note">${esc(OVL.note)}</p>`:''}<div class="row" style="margin-top:6px"><button class="sm" id="ov-x">Deselecionar predição</button></div>`:'';const x=$('#ov-x');if(x)x.onclick=()=>{setPred(null);legend();drawMap()}}
 function bboxOf(L,pad){let la=[],lo=[];L.forEach(o=>{const c=contour(o);(c.length?c:[[o.lat,o.lon]]).forEach(p=>{la.push(p[0]);lo.push(p[1])})});const a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo),pa=(a1-a0)*pad+.02,po=(o1-o0)*pad+.02;return [a0-pa,o0-po,a1+pa,o1+po]}
 function grid(bb,n,fn){const[la0,lo0,la1,lo1]=bb,m=Math.round(n*Math.min(2,Math.max(.5,(lo1-lo0)*Math.cos((la0+la1)/2*rad)/(la1-la0)))),v=new Float32Array(n*m);
   for(let i=0;i<n;i++)for(let j=0;j<m;j++)v[i*m+j]=fn(la0+(i+.5)*(la1-la0)/n,lo0+(j+.5)*(lo1-lo0)/m);return {la0,lo0,la1,lo1,n,m,v}}
 const ramp=(st)=>x=>{if(!isFinite(x))return null;for(const[t,c]of st)if(x>=t)return c;return null};
-function showOVL(o){OVL=o;fitTo=null;V=null;location.hash==='#mapa'?(legend(),drawMap()):location.hash='mapa'}
+function showOVL(o){const kind=o.kind||(/^Uplink/.test(o.title)?'ul':/Interfer/.test(o.title)?'int':/potência/.test(o.title)?'dbm':'dbu'),nn=net().nome;
+  const p={id:'p'+uid(),nome:{int:`imap_${nn}_dot`,dbu:`DL_dbu_Composite_${nn}_dbu`,dbm:`DL_dbm_Composite_${nn}_dbm`,ul:`UL_dbm_${nn}_dbm`}[kind],title:o.title,note:o.note,kind,t:Date.now(),net:D.cur,arch:false,la0:o.la0,lo0:o.lo0,la1:o.la1,lo1:o.lo1,n:o.n,m:o.m,v:Array.from(o.v,x=>isFinite(x)?Math.round(x*10)/10:null)};
+  PREDS.unshift(p);IDB.set('preds',PREDS);setPred(p.id);fitTo=null;V=null;location.hash==='#mapa'?(legend(),drawMap()):location.hash='mapa'}
 const active=()=>{const s=selected().filter(o=>+o.onoff&&o.tipo!=='Box');return s.length?s:net().objs.filter(o=>+o.onoff&&o.tipo!=='Box'&&o.tipo===tp)};
 ACT.mapint=()=>{const s=need();if(!s)return;const v=s[0],ct=contour(v);if(!ct.length){dlg('Mapear interferência','<p>Objeto sem contorno.</p>');return}
   const I=net().objs.filter(i=>i!==v&&+i.onoff&&PR(v,i)!=null);const bb=bboxOf([v],.1);let tot=0,bad=0;
@@ -886,6 +1014,8 @@ function dlGrid(conv,title,unit,st,note){const L=active();if(!L.length){dlg(titl
   const G=grid(bb,90,(la,lo)=>{let b=-1e9,ob=null;for(const o of L){const e=Eat(o,la,lo);if(e>b){b=e;ob=o}}return conv(b,ob)});
   showOVL({...G,title,col:ramp(st.map(x=>[x[0],x[1]])),leg:st.map((x,i)=>[x[1],`≥ ${x[0]} ${unit}`]),note})}
 const RMP=['rgba(196,38,31,.55)','rgba(240,120,40,.5)','rgba(245,200,60,.45)','rgba(60,160,90,.4)','rgba(47,125,225,.3)'];
+const KIND={int:{st:[[10,'rgba(29,122,75,.45)'],[0,'rgba(240,180,40,.6)'],[-1e9,'rgba(196,38,31,.65)']],leg:[['rgba(29,122,75,.45)','Protegido (margem ≥ 10 dB)'],['rgba(240,180,40,.6)','Margem 0–10 dB'],['rgba(196,38,31,.65)','Interferido']]},
+  dbu:{st:[[80,RMP[0]],[70,RMP[1]],[60,RMP[2]],[51,RMP[3]],[40,RMP[4]]],u:'dBµV/m'},dbm:{st:[[-50,RMP[0]],[-65,RMP[1]],[-80,RMP[2]],[-95,RMP[3]],[-105,RMP[4]]],u:'dBm'},ul:{st:[[-70,RMP[0]],[-85,RMP[1]],[-100,RMP[2]],[-110,RMP[3]],[-120,RMP[4]]],u:'dBm'}};
 ACT.dl_dbu=()=>dlGrid(b=>b,'Downlink — campo (melhor servidor)','dBµV/m',[[80,RMP[0]],[70,RMP[1]],[60,RMP[2]],[51,RMP[3]],[40,RMP[4]]],'Selecione objetos na Rede para limitar o cálculo; sem seleção usa os ativos do tipo atual.');
 ACT.dl_dbm=()=>dlg('Downlink (dBm)','<form class="ff" id="df"><label>Ganho da antena receptora (dBi)<input name="g" value="0"></label><label>Perdas na recepção (dB)<input name="l" value="0"></label><div class="row" style="align-self:end"><button class="pri">Gerar mapa</button></div></form>',(b,c)=>b.querySelector('#df').onsubmit=e=>{e.preventDefault();const g=+e.target.g.value||0,l=+e.target.l.value||0;c();
   dlGrid((E,o)=>E-20*Math.log10(+o.freq)-77.21+g-l,'Downlink — potência recebida','dBm',[[-50,RMP[0]],[-65,RMP[1]],[-80,RMP[2]],[-95,RMP[3]],[-105,RMP[4]]],`Antena receptora ${g} dBi, perdas ${l} dB.`)});
@@ -1068,10 +1198,7 @@ function calc(b){const tabs=[['pw','Potência'],['fe','Campo ↔ potência'],['k
   const run=()=>{const v=Object.fromEntries(new FormData(b.querySelector('#cf')));try{const[r,n]=R[cur](v);b.querySelector('#co').textContent=r.includes('NaN')?'Verifique os valores.':r;b.querySelector('#cn').textContent=n}catch(e){b.querySelector('#co').textContent='Verifique os valores.'}};
   b.querySelector('#cf').oninput=run;b.querySelector('.ctab').onclick=e=>{const x=e.target.dataset.c;if(!x)return;cur=x;b.querySelectorAll('.ctab button').forEach(y=>y.setAttribute('aria-pressed',y.dataset.c===x));draw()};draw()}
 const TILE={at:()=>{location.hash='rede'},mr:()=>$('#hd-net').click(),
- mp:()=>{const r=[];D.nets.forEach(n=>n.objs.filter(o=>n.plot.includes(o.uid)).forEach(o=>r.push({n,o})));
-   dlg('Minhas Predições',tbl(['Rede','Objeto','dfs','Raio médio',''],r.map(({n,o})=>{const c=contour(o);return `<tr><td>${esc(n.nome)}</td><td>${nm(o)}</td><td class="num">${esc(o.dfs)} dBu</td><td class="num">${c.length?(c.reduce((a,p)=>a+p[2],0)/c.length).toFixed(1)+' km':'–'}</td><td><button class="sm" data-n="${esc(n.id)}" data-u="${esc(o.uid)}">Ver no mapa</button> <button class="sm" data-rm="${esc(n.id)}|${esc(o.uid)}">Remover</button></td></tr>`}))+'<p class="note">Predições são os contornos plotados. Para criar, selecione objetos em Rede e use “Plotar Contorno”.</p>',(b,c)=>b.onclick=e=>{const t=e.target;
-     if(t.dataset.u){c();if(D.cur!==t.dataset.n)switchNet(t.dataset.n);sel=new Set([t.dataset.u]);fitTo=net().objs.filter(o=>o.uid===t.dataset.u);location.hash='mapa'}
-     if(t.dataset.rm){const[nid,u]=t.dataset.rm.split('|'),n=D.nets.find(x=>x.id===nid);n.plot=n.plot.filter(x=>x!==u);save();t.closest('tr').remove()}})},
+ mp:()=>$('#mp-pred').onclick(),
  ma:()=>dlg('Meus Arquivos',`<p>Você tem <b>${D.nets.length}</b> rede(s) com <b>${D.nets.reduce((a,n)=>a+n.objs.length,0)}</b> objeto(s) e <b>${D.nets.reduce((a,n)=>a+n.plot.length,0)}</b> predição(ões), salvos neste navegador.</p><div class="row" style="margin-top:12px"><button class="pri" id="bk">Gerar cópia de segurança</button><button id="rs">Restaurar de uma cópia</button></div><div id="mx" style="margin-top:12px"></div>`,b=>{
    b.querySelector('#bk').onclick=()=>{const txt=JSON.stringify({nets:D.nets,prof:D.prof,tk:D.tk});b.querySelector('#mx').innerHTML=`<p class="note">Copie este texto e guarde num arquivo .json.</p><textarea readonly>${esc(txt)}</textarea><button class="pri" id="cp" style="margin-top:8px">Copiar</button> <span id="cm" class="sm-t"></span>`;
      b.querySelector('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);b.querySelector('#cm').textContent='Copiado.'}catch(e){b.querySelector('textarea').select();b.querySelector('#cm').textContent='Selecionei o texto: use Ctrl+C.'}}};
@@ -1088,6 +1215,7 @@ const TILE={at:()=>{location.hash='rede'},mr:()=>$('#hd-net').click(),
  ts:()=>{const ov=document.createElement('div');ov.className='ov';ov.style.background='var(--bg)';ov.innerHTML='<div class="card" style="text-align:center;max-width:380px"><h2>Sessão encerrada</h2><p class="mu">Seus dados continuam salvos neste navegador.</p><button class="pri" id="re">Entrar novamente</button></div>';document.body.append(ov);sel.clear();ov.querySelector('#re').onclick=()=>{ov.remove();location.hash='painel'};ov.querySelector('#re').focus()}};
 $('#pt-tiles').addEventListener('click',e=>{const t=e.target.closest('[data-t]');if(t)TILE[t.dataset.t]()});
 portal();
+Promise.all([IDB.get('preds'),IDB.get('vecs')]).then(([p,v])=>{PREDS=p||[];VECS=v||[];if(D.curPred)setPred(D.curPred);if(!$('#v-mapa').hidden){legend();drawMap()}});
 hdr();window.RD.show(location.hash.slice(1));
 }
 </script>

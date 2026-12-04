@@ -66,6 +66,17 @@ Também disponíveis no menu Rede: Mapear Interferência, Downlink (dBu/dBm), Up
 
 Os itens ITU‑R P.1546, P.1812 e Longley‑Rice abrem a escolha do modelo de propagação: simplificado (espaço livre + horizonte) ou Okumura‑Hata/COST‑231. Os algoritmos oficiais dessas recomendações não estão implementados.
 
+## Mapa
+
+- **Fundo:** OpenStreetMap, OpenTopoMap, satélite (Esri) ou só grade, em *Opções de Visualização* (com cor, formato, tamanho e rótulo por tipo de objeto).
+- **Predições:** cada mapa de Downlink/Uplink/Interferência fica salvo (Predição atual, Renomear, Enviar para outra rede, Arquivar, Eliminar).
+- **Opções Vetoriais:** carregue Shapefile (.shp ou .zip), KML/KMZ ou GeoJSON em graus (WGS84/SIRGAS 2000).
+- **Buscar Imagens WMS:** sobreponha qualquer serviço WMS que aceite EPSG:3857.
+- **Imprimir Mapa:** gera uma página A4 paisagem (PNG ou imprimir/salvar em PDF pelo navegador).
+- **3D:** relevo SRTM em perspectiva, colorido pela predição atual.
+
+Mapas de fundo, WMS e relevo vêm da internet direto para o navegador de quem usa.
+
 ## Firewall
 
 ```bash
