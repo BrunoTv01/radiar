@@ -88,7 +88,7 @@ Avaliação da exposição humana a CEMRF conforme a **Resolução Anatel nº 70
 - pontos de averiguação (Formulário 6), registro de medições (Formulários 9/10) e mapa de QET;
 - **Relatório de Conformidade** (Formulários 1–11) e **Declaração de Conformidade** em HTML (abre no Word ou imprime em PDF).
 
-Cálculo teórico pelo Método Alternativo (≥ 30 MHz, campo distante, fator de reflexão configurável). Abaixo de 30 MHz o Ato exige o Método Padrão ou medição. O relatório deve ser revisado e assinado por profissional habilitado.
+Cálculo teórico pelo **Método Padrão** (ADB cilíndrica: D = 1,3·√(Σ EIRP/S_lim), H_b = máx(3,5; D·tg α), verificação de DI, Relatório Teórico) e pelo **Método Alternativo** (≥ 30 MHz, campo distante, fator de reflexão configurável), com memória de cálculo. Abaixo de 30 MHz o Ato exige o Método Padrão ou medição. O relatório deve ser revisado e assinado por profissional habilitado.
 
 ## Firewall
 
