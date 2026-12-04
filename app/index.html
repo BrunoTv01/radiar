@@ -208,7 +208,7 @@ textarea{width:100%;min-height:200px;font:12px/1.4 ui-monospace,monospace;paddin
     <hr>
     <button id="mp-inf">Informação do Objeto</button>
     <button id="mp-add">Adicionar Objeto</button>
-    <div id="mp-obj" class="oinfo"></div>
+    <div id="mp-leg" class="oinfo"></div><div id="mp-obj" class="oinfo"></div>
   </div></aside>
   <div style="position:relative;background:#dfe8f1">
     <div class="fig" id="mp-box"><canvas id="mp-cv"></canvas></div>
@@ -553,13 +553,19 @@ const CHS=tp=>tp.startsWith('FM')?Array.from({length:100},(_,i)=>201+i):tp.start
 
 /* ---- propagação (simplificada) ---- */
 const heff=o=>Math.max(3,(+o.alt||0)+Math.max(0,(+o.elev||0)-(+o.hmnt||0)));
-function Efield(o,d,rel){d=Math.max(.05,d);const P=Math.max(1e-7,+o.erp||0),h=heff(o),dh=4.12*(Math.sqrt(h)+Math.sqrt(10));
-  const Lx=o.tipo.startsWith('AM')?.15*d:(d<=dh?15*d/dh:15+(d-dh));
-  return 106.92+10*Math.log10(P)-20*Math.log10(d)-Lx+20*Math.log10((PAT[o.pad]||PAT.omni).f(rel*rad))}
+const heffAt=(o,rel)=>{if(Array.isArray(o.hr)&&o.hr.length===72&&o.elev!==''&&o.elev!=null&&!(D.model&&D.model.hr===false)){const i=Math.round((((rel+(+o.az||0))%360)+360)%360/5)%72;return Math.max(3,(+o.alt||0)+(+o.elev)-o.hr[i])}return heff(o)};
+function Efield(o,d,rel){d=Math.max(.05,d);const P=Math.max(1e-7,+o.erp||0),h=heffAt(o,rel),g=20*Math.log10((PAT[o.pad]||PAT.omni).f(rel*rad)),fs=106.92+10*Math.log10(P)-20*Math.log10(d);
+  const M=D.model||{};
+  if(M.m==='hata'&&!o.tipo.startsWith('AM')&&+o.freq>=30){const f=Math.min(2000,Math.max(150,+o.freq)),lf=Math.log10(f),hb=Math.min(200,Math.max(30,h)),hm=+M.hm||10,a=(1.1*lf-.7)*hm-(1.56*lf-.8);
+    let L=(f>1500?46.3+33.9*lf:69.55+26.16*lf)-13.82*Math.log10(hb)-a+(44.9-6.55*Math.log10(hb))*Math.log10(Math.max(1,d));
+    if(M.env==='sub')L-=2*Math.log10(f/28)**2+5.4;else if(M.env==='rur')L-=4.78*lf*lf-18.33*lf+40.94;
+    return Math.min(fs,139.36+10*Math.log10(P)-L+20*Math.log10(+o.freq))+g}
+  const dh=4.12*(Math.sqrt(h)+Math.sqrt(10)),Lx=o.tipo.startsWith('AM')?.15*d:(d<=dh?15*d/dh:15+(d-dh));
+  return fs-Lx+g}
 const Eat=(o,la,lo)=>Efield(o,hav(o.lat,o.lon,la,lo),brg(o.lat,o.lon,la,lo)-(+o.az||0));
 function contour(o,lvl){lvl=lvl??+o.dfs;const pts=[];if(o.tipo==='Box'||!isFinite(lvl))return pts;
   for(let a=0;a<360;a+=5){let lo=.05,hi=1500;const rel=a-(+o.az||0);if(Efield(o,lo,rel)<lvl){pts.push([o.lat,o.lon,0]);continue}
-    for(let i=0;i<36;i++){const m=(lo+hi)/2;Efield(o,m,rel)>lvl?lo=m:hi=m}const p=dest(o.lat,o.lon,a,lo);pts.push([p[0],p[1],lo])}return pts}
+    for(let i=0;i<36;i++){const m=(lo+hi)/2;Efield(o,m,rel)>lvl?lo=m:hi=m}if(+o.lim>0&&lvl===+o.dfs)lo=Math.min(lo,+o.lim);const p=dest(o.lat,o.lon,a,lo);pts.push([p[0],p[1],lo])}return pts}
 function PR(v,i){const df=Math.abs((+v.freq)-(+i.freq));
   if(v.tipo.startsWith('TV')&&i.tipo.startsWith('TV')){const dc=Math.abs(v.canal-i.canal),dg=v.mod!=='A';return dc===0?(dg?15:45):dc===1?(dg?-28:-6):null}
   if(v.tipo.startsWith('FM')&&i.tipo.startsWith('FM')){const k=Math.round(df/.2);return Math.abs(df-k*.2)<.01?([37,7,-7,-20][k]??null):null}
@@ -676,7 +682,7 @@ const ACT={
  'Converter objetos selecionados':()=>{const s=need();if(!s)return;s.forEach(o=>{o.tipo=o.tipo.endsWith('-Existente')?o.tipo.replace('-Existente',''):(['FM','TV'].includes(o.tipo)?o.tipo+'-Existente':o.tipo==='AM-Diurno'?'AM-Noturno':o.tipo==='AM-Noturno'?'AM-Diurno':o.tipo)});after()},
  '-':0,
  'Ativar/Desativar canal (on/off)':()=>{const s=need();if(!s)return;s.forEach(o=>o.onoff=+o.onoff?0:1);after()},
- 'Limpar contorno':()=>{const s=selected();net().plot=s.length?net().plot.filter(u=>!sel.has(u)):[];after();dlg('Contornos',`<p>${s.length?'Contornos dos selecionados removidos do mapa.':'Todos os contornos removidos do mapa.'}</p>`)},
+ 'Limpar contorno':()=>{const s=selected();(s.length?s:net().objs).forEach(o=>{delete o.extra});net().plot=s.length?net().plot.filter(u=>!sel.has(u)):[];after();dlg('Contornos',`<p>${s.length?'Contornos dos selecionados removidos do mapa.':'Todos os contornos removidos do mapa.'}</p>`)},
  '--':0,
  'Ajustar ERP/HTx':()=>{const s=need();if(!s)return;dlg('Ajustar ERP para um raio-alvo',`<p class="note">Calcula a ERP que faz o raio médio do contorno de serviço (dfs) atingir a distância desejada. Padrão: o p_range de cada objeto.</p><form class="row"><label>Raio-alvo (km, vazio = p_range)<input name="d" inputmode="decimal"></label><button class="pri">Calcular</button></form><div id="r" style="margin-top:12px"></div>`,(b)=>{let res=[];b.querySelector('form').onsubmit=e=>{e.preventDefault();const dv=+new FormData(e.target).get('d')||0;
    res=s.map(o=>{const tgt=dv||+o.prange;if(!tgt||o.tipo==='Box')return {o,tgt,erp:null};let lo=-7,hi=4;for(let i=0;i<40;i++){const m=(lo+hi)/2,t={...o,erp:10**m},c=contour(t),r=c.reduce((a,p)=>a+p[2],0)/c.length;r<tgt?lo=m:hi=m}return {o,tgt,erp:10**lo}});
@@ -700,7 +706,7 @@ const ACT={
    const ab=ov(a,b),ba=ov(b,a);dlg('Porcentagem de cobertura (sobreposição)',`<p>Área do contorno de <b>${nm(a)}</b> também coberta por ${nm(b)}: <b>${ab==null?'–':ab.toFixed(1)+'%'}</b></p><p>Área do contorno de <b>${nm(b)}</b> também coberta por ${nm(a)}: <b>${ba==null?'–':ba.toFixed(1)+'%'}</b></p><p class="note">Amostragem em grade de 70 × 70 pontos dentro de cada contorno. Resultado gravado na coluna “Sobreposição (EP | PE)”.</p>`);
    a.sob=`${ab?.toFixed(0)}% | ${ba?.toFixed(0)}%`;b.sob=`${ba?.toFixed(0)}% | ${ab?.toFixed(0)}%`;after()},
  'Relatório de cobertura':()=>{const s=selected().length?selected():objs();dlg('Relatório de cobertura',tbl(['Objeto','dfs','ERP','Raio mín.','Raio médio','Raio máx.','Área','p_range'],s.map(o=>{const c=contour(o);if(!c.length)return `<tr><td>${nm(o)}</td><td colspan="7" class="mu">sem contorno</td></tr>`;const r=c.map(p=>p[2]);
-   return `<tr><td>${nm(o)}</td><td class="num">${o.dfs} dBu</td><td class="num">${fmtNum(+o.erp)} kW</td><td class="num">${Math.min(...r).toFixed(1)} km</td><td class="num">${(r.reduce((a,b)=>a+b,0)/r.length).toFixed(1)} km</td><td class="num">${Math.max(...r).toFixed(1)} km</td><td class="num">${polyArea(c,o).toFixed(0)} km²</td><td class="num">${o.prange?o.prange+' km':'–'}</td></tr>`}))+'<p class="note">Contorno do dfs calculado pelo modelo simplificado deste protótipo, com o diagrama horizontal da antena.</p>')},
+   return `<tr><td>${nm(o)}</td><td class="num">${o.dfs} dBu</td><td class="num">${fmtNum(+o.erp)} kW</td><td class="num">${Math.min(...r).toFixed(1)} km</td><td class="num">${(r.reduce((a,b)=>a+b,0)/r.length).toFixed(1)} km</td><td class="num">${Math.max(...r).toFixed(1)} km</td><td class="num">${polyArea(c,o).toFixed(0)} km²</td><td class="num">${o.prange?o.prange+' km':'–'}</td></tr>`}))+'<p class="note">Contorno do dfs calculado pelo modelo de propagação escolhido (menu “Calcular ITU-R P1546”), com o diagrama horizontal da antena e o HMNT por radial quando calculado.</p>')},
  '---':0,
  'Calcular ERP':()=>dlg('Calcular ERP',`<form class="ff" id="ef"><label>Potência do transmissor (kW)<input name="p" inputmode="decimal" value="0.1"></label><label>Ganho da antena (dBd)<input name="g" inputmode="decimal" value="6"></label><label>Perdas de linha e conectores (dB)<input name="l" inputmode="decimal" value="1.5"></label></form><p style="font-size:24px;margin:14px 0" id="ev"></p><button class="pri" id="ap">Aplicar aos ${selected().length} selecionado(s)</button>`,(b,c)=>{const f=b.querySelector('#ef');let e=0;const up=()=>{const p=+f.p.value.replace(',','.'),g=+f.g.value.replace(',','.'),l=+f.l.value.replace(',','.');e=p*10**((g-l)/10);b.querySelector('#ev').textContent=isFinite(e)?`ERP = ${e.toFixed(4)} kW (${(10*Math.log10(e*1000)).toFixed(2)} dBW)`:'—'};f.oninput=up;up();
    b.querySelector('#ap').onclick=()=>{if(!selected().length)return;selected().forEach(o=>o.erp=+e.toFixed(4));c();after()}}),
@@ -724,10 +730,10 @@ function csvParse(t){const rows=[];let r=[],f='',q=false;const sep=(t.split('\n'
 function copyBox(t,txt,note){dlg(t,`<p class="note">${note}</p><textarea readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="pri" id="cp">Copiar</button><span id="cm" class="sm-t"></span></div>`,b=>b.querySelector('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);b.querySelector('#cm').textContent='Copiado.'}catch(e){b.querySelector('textarea').select();b.querySelector('#cm').textContent='Selecionei o texto: use Ctrl+C.'}})}
 const MENU=[['Adicionar/Ver/Editar Objeto','Adicionar/Ver/Editar objeto'],['Modificar Objetos Selecionados','Modificar objetos selecionados'],['Deletar Objetos Selecionados','Deletar objetos selecionados'],['Deletar Todos Objetos','Deletar todos objetos'],['Mapear Objetos Selecionados','Mapear objetos selecionados'],['Converter Objetos Selecionados','Converter objetos selecionados'],0,
  ['Ativar/Desativar','Ativar/Desativar canal (on/off)'],['Limpar contorno','Limpar contorno'],0,
- ['Importar Plano Básico'],['Ajustar ERP/HTx','Ajustar ERP/HTx'],['Analisar Viabilidade','Analisar viabilidade'],['Plotar Contorno','Plotar contorno'],['Analisar Instalação'],['Calcular Deygout-Assis'],['Mapear Interferência'],['Buscar Canal','Buscar canal'],['distância da Fronteira'],['distância entre Canais','Distância entre canais'],['Porcentagem de Cobertura','Porcentagem de cobertura'],['Limitar Contorno Protegido'],['Relatório de Cobertura','Relatório de cobertura'],0,
- ['Perfil do Terreno - ITM-1.2.2'],['Perfil do Terreno - ITU-452'],['Calcular Contornos','Calcular contornos'],['Run ITU-RP1812 Path Loss Matrix'],['Calcular ITU-R P1546'],['Calculate Longley-Rice Path Loss'],['Downlink (dBu)'],['Downlink (dBm)'],['Uplink (dBm)'],0,
- ['Atualizar elevação'],['Calcular HMNT'],['Atualizar elevação e HMNT'],['Calcular ERP','Calcular ERP'],['Converter Coordenadas','Converter coordenadas'],['Relatórios','Relatório de cobertura'],['Minhas Antenas','Minhas antenas'],['Criar Antena','Criar antena'],0,
- ['Exportar rede como CSV','Exportar rede como CSV'],['Importar rede de CSV','Importar CSV'],['Exportar Predição como SHP'],['Exporte para GoogleEarth','Exportar para Google Earth (KML)'],['Criar Contorno da Cobertura'],['Download Contornos como Shapefile']];
+ ['Importar Plano Básico','imp_pb'],['Ajustar ERP/HTx','Ajustar ERP/HTx'],['Analisar Viabilidade','Analisar viabilidade'],['Plotar Contorno','Plotar contorno'],['Analisar Instalação','inst'],['Calcular Deygout-Assis','perfil'],['Mapear Interferência','mapint'],['Buscar Canal','Buscar canal'],['distância da Fronteira','front'],['distância entre Canais','Distância entre canais'],['Porcentagem de Cobertura','Porcentagem de cobertura'],['Limitar Contorno Protegido','lim'],['Relatório de Cobertura','Relatório de cobertura'],0,
+ ['Perfil do Terreno - ITM-1.2.2','perfil'],['Perfil do Terreno - ITU-452','perfil'],['Calcular Contornos','Calcular contornos'],['Run ITU-RP1812 Path Loss Matrix','modelo'],['Calcular ITU-R P1546','modelo'],['Calculate Longley-Rice Path Loss','modelo'],['Downlink (dBu)','dl_dbu'],['Downlink (dBm)','dl_dbm'],['Uplink (dBm)','ul'],0,
+ ['Atualizar elevação','elev'],['Calcular HMNT','hmnt'],['Atualizar elevação e HMNT','elevhmnt'],['Calcular ERP','Calcular ERP'],['Converter Coordenadas','Converter coordenadas'],['Relatórios','Relatório de cobertura'],['Minhas Antenas','Minhas antenas'],['Criar Antena','Criar antena'],0,
+ ['Exportar rede como CSV','Exportar rede como CSV'],['Importar rede de CSV','Importar CSV'],['Exportar Predição como SHP','shp_pred'],['Exporte para GoogleEarth','Exportar para Google Earth (KML)'],['Criar Contorno da Cobertura','cont_extra'],['Download Contornos como Shapefile','shp_ct']];
 ACT['Calcular contornos']=()=>{const L=selected().length?selected():net().objs.filter(o=>+o.onoff);L.forEach(o=>{if(!net().plot.includes(o.uid))net().plot.push(o.uid)});save();fitTo=L;location.hash='mapa'};
 ACT['Minhas antenas']=()=>{const m={};D.nets.forEach(n=>n.objs.forEach(o=>{const k=(o.ant||'(sem nome)')+'|'+(o.pad||'omni');m[k]=(m[k]||0)+1}));
   dlg('Minhas Antenas',tbl(['Antena','Diagrama horizontal','Usada em','Diagrama'],Object.entries(m).map(([k,n])=>{const[a,p]=k.split('|');return `<tr><td>${esc(a)}</td><td>${esc((PAT[p]||PAT.omni).n)}</td><td class="num">${n} objeto(s)</td><td>${polarSVG(x=>(PAT[p]||PAT.omni).f(x),0).replace('<svg','<svg style="width:70px;height:70px"')}</td></tr>`}))+'<p class="note">Para mudar o diagrama de um objeto, abra a caixa de parâmetros dele.</p>')};
@@ -749,7 +755,9 @@ function drawMap(){const W=box.clientWidth,H=box.clientHeight;if(!W)return;if(!V
   const step=[.005,.01,.02,.05,.1,.2,.5,1,2,5,10].find(s=>s*V.k>90)||10,[aT,oL]=U(0,0),[aB,oR]=U(W,H);g.font='11px Geist,system-ui';g.lineWidth=1;g.strokeStyle='rgba(31,95,153,.18)';g.fillStyle='#5a6b80';
   for(let o=Math.ceil(oL/step)*step;o<=oR;o+=step){const[x]=P(V.la,o);g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();g.fillText(dms(o,0).replace(/\.\d+"/,'"'),x+3,H-30)}
   for(let a=Math.floor(aT/step)*step;a>=aB;a-=step){const[,y]=P(a,V.lo);g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();g.fillText(dms(a,1).replace(/\.\d+"/,'"'),4,y-3)}
-  plotted().forEach(o=>{const c=contour(o);if(!c.length)return;g.beginPath();c.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle=colorOf(o)+'2a';g.fill();g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke()});
+  drawOVL(g);
+  plotted().forEach(o=>{const c=contour(o);if(!c.length)return;g.beginPath();c.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle=colorOf(o)+(OVL?'10':'2a');g.fill();g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke();
+    (o.extra||[]).forEach(l=>{const e=contour(o,+l);if(!e.length)return;g.beginPath();e.forEach((p,i)=>{const[x,y]=P(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.setLineDash([6,4]);g.lineWidth=1.5;g.stroke();g.setLineDash([]);const[lx,ly]=P(e[0][0],e[0][1]);g.fillStyle=colorOf(o);g.font='11px Arial';g.fillText(l+' dBu',lx+4,ly-4)})});
   shown().forEach(o=>{const[x,y]=P(o.lat,o.lon),on=sel.has(o.uid);g.fillStyle=+o.onoff?colorOf(o):'#888';g.strokeStyle=ink;g.lineWidth=on?3:1.5;g.beginPath();
     if(o.tipo==='Box')g.rect(x-6,y-6,12,12);else{g.moveTo(x,y-10);g.lineTo(x+8,y+6);g.lineTo(x-8,y+6);g.closePath()}g.fill();g.stroke();
     if(+o.az&&o.pad&&o.pad!=='omni'){const t=(o.az-90)*rad;g.beginPath();g.moveTo(x,y);g.lineTo(x+22*Math.cos(t),y+22*Math.sin(t));g.strokeStyle=colorOf(o);g.lineWidth=2;g.stroke()}
@@ -782,7 +790,181 @@ $('#mp-add').onclick=()=>{mode='add';drawMap()};
 ['#mp-ct','#mp-lb','#mp-off'].forEach(s=>$(s).onchange=drawMap);
 const ro3=new ResizeObserver(()=>{if(!$('#v-mapa').hidden&&V)drawMap()});ro3.observe(box);
 
-window.RD={show(r){if(r==='banco')banco();if(r==='rede')rede();if(r==='mapa'){if(!V)fitTo=shown();requestAnimationFrame(drawMap)}}};
+window.RD={show(r){if(r==='banco')banco();if(r==='rede')rede();if(r==='mapa'){if(!V)fitTo=shown();legend();requestAnimationFrame(drawMap)}}};
+/* ---- relevo (AWS Terrain Tiles / SRTM, zoom 10 ≈ 150 m) ---- */
+const TZ=10,tiles=new Map();let terrOK=null;
+const t2xy=(la,lo)=>{const n=2**TZ,lr=la*rad;return[(lo+180)/360*n,(1-Math.log(Math.tan(lr)+1/Math.cos(lr))/Math.PI)/2*n]};
+function loadTile(x,y){const k=x+'/'+y;if(tiles.has(k))return tiles.get(k).p;const r={d:null};
+  r.p=new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';const to=setTimeout(()=>{terrOK=terrOK||false;res()},15000);
+    im.onload=()=>{clearTimeout(to);try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(im,0,0);r.d=g.getImageData(0,0,256,256).data;terrOK=true}catch(e){terrOK=terrOK||false}res()};
+    im.onerror=()=>{clearTimeout(to);terrOK=terrOK||false;tiles.delete(k);res()};
+    im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TZ}/${x}/${y}.png`});
+  tiles.set(k,r);return r.p}
+function elev(la,lo){const[x,y]=t2xy(la,lo),tx=Math.floor(x),ty=Math.floor(y),r=tiles.get(tx+'/'+ty);if(!r||!r.d)return null;
+  const fx=(x-tx)*256-.5,fy=(y-ty)*256-.5,px=Math.max(0,Math.min(254,Math.floor(fx))),py=Math.max(0,Math.min(254,Math.floor(fy))),ax=Math.min(1,Math.max(0,fx-px)),ay=Math.min(1,Math.max(0,fy-py)),d=r.d;
+  const h=(i,j)=>{const k=(j*256+i)*4;return d[k]*256+d[k+1]+d[k+2]/256-32768};
+  return h(px,py)*(1-ax)*(1-ay)+h(px+1,py)*ax*(1-ay)+h(px,py+1)*(1-ax)*ay+h(px+1,py+1)*ax*ay}
+async function loadArea(pts,rkm){const need=new Set();for(const[la,lo]of pts){const dl=rkm/111,dg=rkm/(111*Math.cos(la*rad)),[x0,y0]=t2xy(la+dl,lo-dg),[x1,y1]=t2xy(la-dl,lo+dg);
+    for(let x=Math.floor(x0);x<=Math.floor(x1);x++)for(let y=Math.floor(y0);y<=Math.floor(y1);y++)need.add(x+'/'+y)}
+  if(need.size>400)throw new Error('área grande demais');let done=0;const ks=[...need];
+  await Promise.all(ks.map(k=>{const[x,y]=k.split('/').map(Number);return loadTile(x,y).then(()=>{done++;busyMsg(`Carregando relevo: ${done}/${ks.length} blocos…`)})}));
+  return ks.some(k=>tiles.get(k)?.d)}
+let busyEl=null;const busyMsg=t=>{if(busyEl)busyEl.textContent=t};
+const TERR_ERR='<p class="bad">Não foi possível acessar a base de relevo (AWS Terrain Tiles, s3.amazonaws.com).</p><p class="note">Na visualização dentro do claude.ai o acesso a sites externos é bloqueado. Na instalação no seu servidor funciona quando o navegador de quem usa tem acesso à internet.</p>';
+async function withTerrain(title,pts,rkm,fn){const close=dlg(title,'<p id="bz">Carregando relevo…</p>');busyEl=document.getElementById('bz');
+  let ok=false;try{ok=await loadArea(pts,rkm)}catch(e){busyEl.innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
+  if(!ok){busyEl.parentElement.innerHTML=TERR_ERR;return}close();busyEl=null;fn()}
+function hmntCalc(o){const hr=[];for(let a=0;a<360;a+=5){let s=0,n=0;for(let d=3;d<=15.001;d+=.5){const p=dest(o.lat,o.lon,a,d),e=elev(p[0],p[1]);if(e!=null){s+=e;n++}}hr.push(n?Math.round(s/n):null)}
+  if(hr.some(v=>v==null))return null;return hr}
+function doElev(list,withH){const r=[];list.forEach(o=>{const e=elev(o.lat,o.lon);if(e!=null)o.elev=Math.round(e);let h=null;if(withH){h=hmntCalc(o);if(h){o.hr=h;o.hmnt=Math.round(h.reduce((a,b)=>a+b,0)/h.length)}}
+    r.push(`<tr><td>${nm(o)}</td><td class="num">${o.elev!==''&&o.elev!=null?o.elev+' m':'–'}</td><td class="num">${withH?(h?o.hmnt+' m':'–'):'(não calculado)'}</td><td class="num">${withH&&h?Math.min(...h)+' / '+Math.max(...h)+' m':''}</td><td class="num">${heffAt(o,0).toFixed(0)} m</td></tr>`)});
+  after();dlg(withH?'Elevação e HMNT':'Elevação',tbl(['Objeto','Elevação do local','HMNT (3–15 km, média de 72 radiais)','HMNT mín./máx. por radial','Altura efetiva (radial 0°)'],r)+'<p class="note">Fonte: SRTM via AWS Terrain Tiles (~150 m). Com HMNT por radial, os contornos passam a usar a altura efetiva de cada azimute.</p>')}
+const sitePts=L=>L.map(o=>[o.lat,o.lon]);
+ACT.elev=()=>{const s=need();if(!s)return;withTerrain('Atualizar elevação',sitePts(s),1,()=>doElev(s,false))};
+ACT.hmnt=()=>{const s=need();if(!s)return;withTerrain('Calcular HMNT',sitePts(s),16,()=>doElev(s,true))};
+ACT.elevhmnt=ACT.hmnt;
+
+/* ---- modelo de propagação ---- */
+ACT.modelo=()=>{const M=D.model||{m:'simp',env:'sub',hm:10};dlg('Modelo de propagação',`<p class="note">Os algoritmos oficiais ITU‑R P.1546, P.1812 e Longley‑Rice (ITM) não estão implementados neste sistema. Escolha o modelo usado em todos os cálculos de contorno, viabilidade e mapas:</p>
+  <form class="ff" id="mf" style="margin-top:10px"><label>Modelo<select name="m"><option value="simp" ${M.m!=='hata'?'selected':''}>Simplificado (espaço livre + atenuação além do horizonte)</option><option value="hata" ${M.m==='hata'?'selected':''}>Okumura‑Hata / COST‑231 (150–2000 MHz)</option></select></label>
+  <label>Ambiente (Hata)<select name="env"><option value="urb" ${M.env==='urb'?'selected':''}>Urbano</option><option value="sub" ${M.env!=='urb'&&M.env!=='rur'?'selected':''}>Suburbano</option><option value="rur" ${M.env==='rur'?'selected':''}>Rural / área aberta</option></select></label>
+  <label>Altura da recepção (m)<input name="hm" value="${M.hm||10}"></label>
+  <label class="ck" style="padding:0;align-self:end"><input type="checkbox" name="hr" ${M.hr===false?'':'checked'}>Usar HMNT por radial quando calculado</label></form>
+  <div class="row" style="margin-top:12px"><button class="pri" id="ms">Aplicar</button><span id="mm" class="sm-t"></span></div>`,b=>b.querySelector('#ms').onclick=()=>{const f=b.querySelector('#mf');D.model={m:f.m.value,env:f.env.value,hm:+f.hm.value||10,hr:f.hr.checked};save();after();b.querySelector('#mm').innerHTML='<span class="ok">Modelo aplicado. Contornos recalculados.</span>'})};
+
+/* ---- perfil do terreno + Deygout ---- */
+function deyg(pr,i0,i1,lam,dp){if(i1-i0<2||dp>1)return 0;let bv=-1e9,bi=-1;const Dd=pr.d[i1]-pr.d[i0];
+  for(let i=i0+1;i<i1;i++){const d1=(pr.d[i]-pr.d[i0])*1000,d2=(pr.d[i1]-pr.d[i])*1000,los=pr.H[i0]+(pr.H[i1]-pr.H[i0])*(pr.d[i]-pr.d[i0])/Dd,v=(pr.g[i]-los)*Math.sqrt(2*(d1+d2)/(lam*d1*d2));if(v>bv){bv=v;bi=i}}
+  if(bv<=-.78)return 0;const J=6.9+20*Math.log10(Math.sqrt((bv-.1)**2+1)+bv-.1),H=pr.H.slice();H[bi]=pr.g[bi];const p2={...pr,H};pr.edges.push(bi);
+  return J+deyg(p2,i0,bi,lam,dp+1)+deyg(p2,bi,i1,lam,dp+1)}
+function profile(o,la,lo,hrx){const Dk=hav(o.lat,o.lon,la,lo),N=Math.max(50,Math.min(600,Math.round(Dk/.15))),az=brg(o.lat,o.lon,la,lo),d=[],t=[],g=[];
+  for(let i=0;i<=N;i++){const di=Dk*i/N,p=dest(o.lat,o.lon,az,di),e=elev(p[0],p[1]);if(e==null)return null;d.push(di);t.push(e);g.push(e+di*(Dk-di)*.05886)}
+  const H=g.slice();H[0]=g[0]+(+o.alt||0);H[N]=g[N]+hrx;const f=+o.freq,lam=299.792458/f,pr={d,t,g,H,edges:[]};const Ld=deyg(pr,0,N,lam,0);
+  let minc=1e9,minI=0;for(let i=1;i<N;i++){const los=H[0]+(H[N]-H[0])*d[i]/Dk,F=17.32*Math.sqrt(d[i]*(Dk-d[i])/(f/1000*Dk)),c=(los-g[i])/F;if(c<minc){minc=c;minI=i}}
+  const Lfs=32.45+20*Math.log10(f)+20*Math.log10(Math.max(.01,Dk)),gain=20*Math.log10((PAT[o.pad]||PAT.omni).f((az-(+o.az||0))*rad)),E=139.36+10*Math.log10(Math.max(1e-7,+o.erp))-(Lfs+Ld)+20*Math.log10(f)+gain;
+  return {Dk,az,N,pr,Lfs,Ld,E,gain,minc,minI,f}}
+function profSVG(P0,hrx){const W=760,Hh=280,{pr,N,Dk,f}=P0,top=Math.max(...pr.g,pr.H[0],pr.H[N])+30,bot=Math.min(...pr.t)-20,X=i=>40+(W-50)*pr.d[i]/Dk,Y=v=>Hh-26-(v-bot)/(top-bot)*(Hh-40);
+  const ter=`M${X(0)},${Y(bot)} `+pr.g.map((v,i)=>`L${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')+` L${X(N)},${Y(bot)}Z`;
+  const fr=[1,-1].map(s=>pr.d.map((di,i)=>{const los=pr.H[0]+(pr.H[N]-pr.H[0])*di/Dk,F=i===0||i===N?0:17.32*Math.sqrt(di*(Dk-di)/(f/1000*Dk));return `${X(i).toFixed(1)},${Y(los+s*F).toFixed(1)}`}).join(' '));
+  const yt=Array.from({length:5},(_,k)=>bot+(top-bot)*k/4);
+  return `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:${W}px;height:auto;background:#f7fafd;border:1px solid var(--ln)" role="img" aria-label="Perfil do terreno">${yt.map(v=>`<line x1="40" x2="${W-10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e8ef"/><text x="36" y="${Y(v)+4}" font-size="10" text-anchor="end" fill="#6b7380">${Math.round(v)}</text>`).join('')}
+   <path d="${ter}" fill="#c9b48a" stroke="#8a7550"/><polyline points="${fr[0]}" fill="none" stroke="#2f7de1" stroke-dasharray="4 3"/><polyline points="${fr[1]}" fill="none" stroke="#2f7de1" stroke-dasharray="4 3"/>
+   <line x1="${X(0)}" y1="${Y(pr.H[0])}" x2="${X(N)}" y2="${Y(pr.H[N])}" stroke="#c4261f" stroke-width="1.6"/>${pr.edges.map(i=>`<line x1="${X(i)}" x2="${X(i)}" y1="${Y(pr.g[i])}" y2="${Y(pr.g[i])-14}" stroke="#000" stroke-width="2"/>`).join('')}
+   <line x1="${X(0)}" x2="${X(0)}" y1="${Y(pr.g[0])}" y2="${Y(pr.H[0])}" stroke="#0f2440" stroke-width="3"/><line x1="${X(N)}" x2="${X(N)}" y1="${Y(pr.g[N])}" y2="${Y(pr.H[N])}" stroke="#0f2440" stroke-width="3"/>
+   <text x="40" y="${Hh-8}" font-size="10" fill="#6b7380">0 km</text><text x="${W-10}" y="${Hh-8}" font-size="10" text-anchor="end" fill="#6b7380">${Dk.toFixed(2)} km</text><text x="${W/2}" y="${Hh-8}" font-size="10" text-anchor="middle" fill="#6b7380">altitude (m) com curvatura k = 4/3 · linha vermelha: visada · azul: 1ª zona de Fresnel · traços pretos: gumes Deygout</text></svg>`}
+ACT.perfil=()=>{const L=net().objs.filter(o=>o.tipo!=='Box'),s=selected().filter(o=>o.tipo!=='Box');if(!L.length){dlg('Perfil do terreno','<p>Nenhum objeto na rede.</p>');return}
+  const o0=s[0]||L[0],o1=s[1];
+  dlg('Perfil do terreno / Deygout',`<form class="ff" id="pf2"><label>Origem<select name="a">${L.map(o=>`<option value="${esc(o.uid)}" ${o===o0?'selected':''}>${nm(o)}</option>`).join('')}</select></label>
+   <label>Destino<select name="b"><option value="">Coordenada…</option>${L.map(o=>`<option value="${esc(o.uid)}" ${o===o1?'selected':''}>${nm(o)}</option>`).join('')}</select></label>
+   <label>Latitude do destino<input name="la" value="${o1?dms(o1.lat,1):''}" placeholder="22 40 00 S"></label><label>Longitude do destino<input name="lo" value="${o1?dms(o1.lon,0):''}" placeholder="45 10 00 W"></label>
+   <label>Altura da recepção (m)<input name="h" value="10"></label><div class="row" style="align-self:end"><button class="pri">Traçar perfil</button></div></form><div id="pr" style="margin-top:12px"></div>`,b=>{const f=b.querySelector('#pf2');
+   f.b.onchange=()=>{const o=net().objs.find(x=>x.uid===f.b.value);if(o){f.la.value=dms(o.lat,1);f.lo.value=dms(o.lon,0)}};
+   f.onsubmit=async e=>{e.preventDefault();const o=net().objs.find(x=>x.uid===f.a.value),la=parseLL(f.la.value),lo=parseLL(f.lo.value),h=+f.h.value||10,out=b.querySelector('#pr');
+     if(!isFinite(la)||!isFinite(lo)){out.innerHTML='<p class="bad">Informe o destino.</p>';return}const Dk=hav(o.lat,o.lon,la,lo);if(Dk<.2||Dk>400){out.innerHTML='<p class="bad">Distância deve estar entre 0,2 e 400 km.</p>';return}
+     out.innerHTML='<p id="bz">Carregando relevo…</p>';busyEl=out.querySelector('#bz');const pts=[];for(let k=0;k<=Math.ceil(Dk/20);k++)pts.push(dest(o.lat,o.lon,brg(o.lat,o.lon,la,lo),Math.min(Dk,k*20)));
+     let ok=false;try{ok=await loadArea(pts,3)}catch(err){out.innerHTML=`<p class="bad">${esc(err.message)}</p>`;return}busyEl=null;if(!ok){out.innerHTML=TERR_ERR;return}
+     const P0=profile(o,la,lo,h);if(!P0){out.innerHTML=TERR_ERR;return}
+     out.innerHTML=profSVG(P0,h)+tbl(['Resultado','Valor'],[['Distância / azimute',`${P0.Dk.toFixed(2)} km / ${P0.az.toFixed(1)}°`],['Altitude origem / destino',`${Math.round(P0.pr.t[0])} m / ${Math.round(P0.pr.t[P0.N])} m`],['Menor folga (fração da 1ª Fresnel)',`${(P0.minc*100).toFixed(0)}% a ${P0.pr.d[P0.minI].toFixed(2)} km ${P0.minc>=.6?'<span class="ok">(desobstruído ≥ 60%)</span>':P0.minc>=0?'<span class="wa">(obstrução parcial)</span>':'<span class="bad">(obstruído)</span>'}`],['Perda no espaço livre',P0.Lfs.toFixed(1)+' dB'],[`Perda por difração (Deygout, ${P0.pr.edges.length} gume(s))`,P0.Ld.toFixed(1)+' dB'],['Perda total',(P0.Lfs+P0.Ld).toFixed(1)+' dB'],['Ganho relativo da antena nesse azimute',P0.gain.toFixed(1)+' dB'],['Campo previsto no destino',`<b>${P0.E.toFixed(1)} dBµV/m</b> (dfs do objeto: ${esc(o.dfs)} dBu)`],['Potência recebida (antena 0 dBi)',(P0.E-20*Math.log10(P0.f)-77.21).toFixed(1)+' dBm']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))+'<p class="note">Método: espaço livre + difração por múltiplos gumes (Deygout, até 3 gumes) sobre perfil SRTM de ~150 m, Terra com k = 4/3. Não inclui a correção de Assis nem os termos estatísticos do ITM / ITU‑R P.452.</p>'}})};
+
+/* ---- camadas no mapa ---- */
+let OVL=null;
+function drawOVL(g){if(!OVL)return;const{la0,lo0,la1,lo1,n,m,v,col}=OVL,dla=(la1-la0)/n,dlo=(lo1-lo0)/m;
+  for(let i=0;i<n;i++)for(let j=0;j<m;j++){const c=col(v[i*m+j]);if(!c)continue;const[x0,y0]=P(la0+i*dla,lo0+j*dlo),[x1,y1]=P(la0+(i+1)*dla,lo0+(j+1)*dlo);g.fillStyle=c;g.fillRect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0)+1,Math.abs(y1-y0)+1)}}
+function legend(){$('#mp-leg').innerHTML=OVL?`<b>${esc(OVL.title)}</b>${OVL.leg.map(([c,t])=>`<div style="display:flex;gap:6px;align-items:center;margin-top:3px"><i style="width:14px;height:12px;background:${c};display:inline-block;border:1px solid #999"></i>${esc(t)}</div>`).join('')}${OVL.note?`<p class="note">${esc(OVL.note)}</p>`:''}<div class="row" style="margin-top:6px"><button class="sm" id="ov-x">Remover camada</button></div>`:'';const x=$('#ov-x');if(x)x.onclick=()=>{OVL=null;legend();drawMap()}}
+function bboxOf(L,pad){let la=[],lo=[];L.forEach(o=>{const c=contour(o);(c.length?c:[[o.lat,o.lon]]).forEach(p=>{la.push(p[0]);lo.push(p[1])})});const a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo),pa=(a1-a0)*pad+.02,po=(o1-o0)*pad+.02;return [a0-pa,o0-po,a1+pa,o1+po]}
+function grid(bb,n,fn){const[la0,lo0,la1,lo1]=bb,m=Math.round(n*Math.min(2,Math.max(.5,(lo1-lo0)*Math.cos((la0+la1)/2*rad)/(la1-la0)))),v=new Float32Array(n*m);
+  for(let i=0;i<n;i++)for(let j=0;j<m;j++)v[i*m+j]=fn(la0+(i+.5)*(la1-la0)/n,lo0+(j+.5)*(lo1-lo0)/m);return {la0,lo0,la1,lo1,n,m,v}}
+const ramp=(st)=>x=>{if(!isFinite(x))return null;for(const[t,c]of st)if(x>=t)return c;return null};
+function showOVL(o){OVL=o;fitTo=null;V=null;location.hash==='#mapa'?(legend(),drawMap()):location.hash='mapa'}
+const active=()=>{const s=selected().filter(o=>+o.onoff&&o.tipo!=='Box');return s.length?s:net().objs.filter(o=>+o.onoff&&o.tipo!=='Box'&&o.tipo===tp)};
+ACT.mapint=()=>{const s=need();if(!s)return;const v=s[0],ct=contour(v);if(!ct.length){dlg('Mapear interferência','<p>Objeto sem contorno.</p>');return}
+  const I=net().objs.filter(i=>i!==v&&+i.onoff&&PR(v,i)!=null);const bb=bboxOf([v],.1);let tot=0,bad=0;
+  const G=grid(bb,80,(la,lo)=>{if(!inPoly(la,lo,ct))return NaN;tot++;const Dv=Eat(v,la,lo);let w=1e9;for(const i of I){const m=Dv-(Eat(i,la,lo)+PR(v,i));if(m<w)w=m}if(w<0)bad++;return I.length?w:99});
+  if(!net().plot.includes(v.uid))net().plot.push(v.uid);save();sel=new Set([v.uid]);
+  showOVL({...G,title:`Interferência em ${v.resultado||v.mun}`,col:ramp([[10,'rgba(29,122,75,.45)'],[0,'rgba(240,180,40,.6)'],[-1e9,'rgba(196,38,31,.65)']]),leg:[['rgba(29,122,75,.45)','Protegido (margem ≥ 10 dB)'],['rgba(240,180,40,.6)','Margem 0–10 dB'],['rgba(196,38,31,.65)','Interferido']],note:`${I.length} interferente(s) considerado(s). Área interferida: ${tot?(bad/tot*100).toFixed(1):0}% do contorno protegido.`})};
+function dlGrid(conv,title,unit,st,note){const L=active();if(!L.length){dlg(title,'<p>Nenhum objeto ativo.</p>');return}const bb=bboxOf(L,.15);
+  const G=grid(bb,90,(la,lo)=>{let b=-1e9,ob=null;for(const o of L){const e=Eat(o,la,lo);if(e>b){b=e;ob=o}}return conv(b,ob)});
+  showOVL({...G,title,col:ramp(st.map(x=>[x[0],x[1]])),leg:st.map((x,i)=>[x[1],`≥ ${x[0]} ${unit}`]),note})}
+const RMP=['rgba(196,38,31,.55)','rgba(240,120,40,.5)','rgba(245,200,60,.45)','rgba(60,160,90,.4)','rgba(47,125,225,.3)'];
+ACT.dl_dbu=()=>dlGrid(b=>b,'Downlink — campo (melhor servidor)','dBµV/m',[[80,RMP[0]],[70,RMP[1]],[60,RMP[2]],[51,RMP[3]],[40,RMP[4]]],'Selecione objetos na Rede para limitar o cálculo; sem seleção usa os ativos do tipo atual.');
+ACT.dl_dbm=()=>dlg('Downlink (dBm)','<form class="ff" id="df"><label>Ganho da antena receptora (dBi)<input name="g" value="0"></label><label>Perdas na recepção (dB)<input name="l" value="0"></label><div class="row" style="align-self:end"><button class="pri">Gerar mapa</button></div></form>',(b,c)=>b.querySelector('#df').onsubmit=e=>{e.preventDefault();const g=+e.target.g.value||0,l=+e.target.l.value||0;c();
+  dlGrid((E,o)=>E-20*Math.log10(+o.freq)-77.21+g-l,'Downlink — potência recebida','dBm',[[-50,RMP[0]],[-65,RMP[1]],[-80,RMP[2]],[-95,RMP[3]],[-105,RMP[4]]],`Antena receptora ${g} dBi, perdas ${l} dB.`)});
+ACT.ul=()=>dlg('Uplink (dBm)','<form class="ff" id="uf"><label>Potência do terminal (W)<input name="p" value="5"></label><label>Ganho da antena do terminal (dBi)<input name="gm" value="0"></label><label>Ganho da antena da base (dBi)<input name="gb" value="8"></label><label>Perdas de cabo na base (dB)<input name="l" value="2"></label><div class="row" style="align-self:end"><button class="pri">Gerar mapa</button></div></form><p class="note">Por reciprocidade: a perda de percurso vem do mesmo modelo do downlink (incluindo o diagrama da antena da base).</p>',(b,c)=>b.querySelector('#uf').onsubmit=e=>{e.preventDefault();const f=e.target,pm=10*Math.log10((+f.p.value||1)*1000),gm=+f.gm.value||0,gb=+f.gb.value||0,l=+f.l.value||0;c();
+  dlGrid((E,o)=>{const Lp=(62.15+10*Math.log10(Math.max(1e-7,+o.erp)))-(E-20*Math.log10(+o.freq)-77.21);return pm+gm+gb-l-Lp},'Uplink — potência recebida na base','dBm',[[-70,RMP[0]],[-85,RMP[1]],[-100,RMP[2]],[-110,RMP[3]],[-120,RMP[4]]],`Terminal ${f.p.value} W, ${gm} dBi; base ${gb} dBi, perdas ${l} dB.`)});
+
+/* ---- instalação, fronteira, limite, contorno extra ---- */
+ACT.inst=()=>{const s=need();if(!s)return;const all=net().objs.filter(o=>+o.onoff&&o.tipo!=='Box'),rows=[];
+  s.forEach(o=>{const ck=[],near=all.filter(x=>x!==o&&hav(o.lat,o.lon,x.lat,x.lon)<.5);
+    ck.push([near.length?'⚠':'✓','Coubicação (até 500 m)',near.length?near.map(nm).join(', '):'nenhum outro objeto no local']);
+    const fs=[o,...near].map(x=>+x.freq).filter(Boolean),prods=[];for(const a of fs)for(const b of fs)if(a!==b)prods.push(2*a-b);for(let i=0;i<fs.length;i++)for(let j=i+1;j<fs.length;j++)for(const c of fs)if(c!==fs[i]&&c!==fs[j])prods.push(fs[i]+fs[j]-c);
+    const hits=all.filter(x=>prods.some(p=>Math.abs(p-x.freq)*1000<(+x.bw||(x.tipo.startsWith('TV')?6000:x.tipo.startsWith('FM')?200:10))/2));
+    ck.push([hits.length?'⚠':'✓','Intermodulação de 3ª ordem (2f1−f2, f1+f2−f3)',hits.length?'produtos caem em: '+hits.map(nm).join(', '):near.length?'nenhum produto sobre canais da rede':'sem transmissores coubicados']);
+    const c=contour(o),r=c.length?c.reduce((a,p)=>a+p[2],0)/c.length:0;
+    ck.push([!o.prange||Math.abs(r-o.prange)/o.prange<.25?'✓':'⚠','Raio do contorno × p_range',`${r.toFixed(1)} km previsto${o.prange?' / '+o.prange+' km de referência':''}`]);
+    ck.push([o.elev!==''&&o.elev!=null&&Array.isArray(o.hr)?'✓':'⚠','Elevação e HMNT',o.elev!==''&&o.elev!=null?`elevação ${o.elev} m, HMNT ${o.hmnt} m${Array.isArray(o.hr)?' (por radial)':' (valor único)'}`:'não calculados — use “Atualizar elevação e HMNT”']);
+    ck.push([(+o.alt||0)>=10?'✓':'⚠','Altura da antena',`${o.alt} m sobre o solo`]);
+    ck.push([o.pad&&o.pad!=='omni'?'✓':'ℹ','Diagrama de antena',o.ant||PAT[o.pad||'omni'].n]);
+    rows.push(`<tr><td colspan="3" style="background:var(--th)"><b>${nm(o)}</b></td></tr>`+ck.map(k=>`<tr><td class="${k[0]==='✓'?'ok':k[0]==='⚠'?'wa':''}">${k[0]}</td><td>${k[1]}</td><td style="white-space:normal">${esc(k[2])}</td></tr>`).join(''))});
+  dlg('Analisar Instalação',tbl(['','Verificação','Resultado'],rows))};
+ACT.front=()=>dlg('Distância da fronteira',`<p class="note">Cole os pontos da linha de fronteira (ou de qualquer divisa), um por linha: latitude, longitude — em decimal ou GMS. O resultado é gravado na coluna “distância”.</p><textarea id="fl" placeholder="-22.10, -57.95&#10;-22.25, -55.70">${esc(D.border||'')}</textarea><div class="row" style="margin-top:8px"><button class="pri" id="fc">Calcular para ${selected().length||'todos os'} objeto(s)</button></div><div id="fr" style="margin-top:10px"></div>`,b=>b.querySelector('#fc').onclick=()=>{
+  const txt=b.querySelector('#fl').value;D.border=txt;const pts=txt.split('\n').map(l=>{const p=l.split(/[;,\t]/);return p.length>=2?[parseLL(p[0]),parseLL(p[1])]:null}).filter(p=>p&&isFinite(p[0])&&isFinite(p[1]));
+  if(pts.length<1){b.querySelector('#fr').innerHTML='<p class="bad">Informe ao menos um ponto.</p>';return}
+  const L=selected().length?selected():net().objs,dseg=(o,a,c)=>{let m=1e9;const n=Math.max(2,Math.ceil(hav(a[0],a[1],c[0],c[1])/.5));for(let k=0;k<=n;k++){const t=k/n;m=Math.min(m,hav(o.lat,o.lon,a[0]+(c[0]-a[0])*t,a[1]+(c[1]-a[1])*t))}return m};
+  const r=L.map(o=>{let m=pts.length===1?hav(o.lat,o.lon,pts[0][0],pts[0][1]):1e9;for(let i=0;i<pts.length-1;i++)m=Math.min(m,dseg(o,pts[i],pts[i+1]));o.dist=+m.toFixed(2);return `<tr><td>${nm(o)}</td><td class="num">${m.toFixed(2)} km</td></tr>`});
+  after();b.querySelector('#fr').innerHTML=tbl(['Objeto','Distância à linha'],r)});
+ACT.lim=()=>{const s=need();if(!s)return;dlg('Limitar contorno protegido',`<p class="note">Limita o raio do contorno protegido (dfs) a uma distância máxima, em todos os azimutes. Vazio usa o p_range de cada objeto; 0 remove o limite.</p><form class="row" id="lf"><label>Raio máximo (km)<input name="r"></label><button class="pri">Aplicar</button></form>`,(b,c)=>b.querySelector('#lf').onsubmit=e=>{e.preventDefault();const v=e.target.r.value.trim();s.forEach(o=>{const r=v===''?+o.prange||0:+v.replace(',','.');if(r>0)o.lim=r;else delete o.lim});c();after();ACT['Relatório de cobertura']()})};
+ACT.cont_extra=()=>{const s=need();if(!s)return;dlg('Criar contorno da cobertura',`<p class="note">Cria contornos adicionais para outros níveis de campo (ex.: 70 e 60 dBµV/m). Aparecem tracejados no mapa e entram na exportação Shapefile.</p><form class="row" id="cf2"><label style="flex:1">Níveis (dBµV/m), separados por vírgula<input name="l" value="${esc((s[0].extra||[70,60]).join(', '))}"></label><button class="pri">Criar</button></form>`,(b,c)=>b.querySelector('#cf2').onsubmit=e=>{e.preventDefault();const lv=e.target.l.value.split(/[,; ]+/).map(Number).filter(x=>isFinite(x)&&x>0);
+  s.forEach(o=>{o.extra=lv;if(!net().plot.includes(o.uid))net().plot.push(o.uid)});save();c();fitTo=s;location.hash='mapa'})};
+
+/* ---- importar plano básico (mapeamento de colunas) ---- */
+const GUESS={resultado:['nome','estacao','resultado'],mun:['municipio','cidade','localidade'],uf:['uf','estado'],canal:['canal'],freq:['frequencia','freq'],serv:['servico'],classe:['classe'],erp:['erp','potencia'],alt:['altura','alt'],lat:['latitude','lat'],lon:['longitude','lon','long'],ent:['entidade','fistel'],codmun:['ibge','codmun','codigo'],idpb:['idtplanobasico','idplano','id'],status:['status','situacao'],carater:['carater'],fase:['fase'],classe2:[]};
+const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ACT.imp_pb=()=>dlg('Importar Plano Básico',`<p class="note">Cole a tabela do plano básico (CSV, “;” ou colunas separadas por tabulação, com cabeçalho). Em seguida associe as colunas aos campos do objeto.</p><textarea id="pt"></textarea><div class="row" style="margin-top:8px"><button id="pa">Ler colunas</button></div><div id="pm" style="margin-top:12px"></div>`,b=>b.querySelector('#pa').onclick=()=>{
+  const raw=b.querySelector('#pt').value.trim(),first=raw.split('\n')[0]||'';const sep=first.includes('\t')?'\t':(first.split(';').length>first.split(',').length?';':',');
+  const rows=raw.split('\n').map(l=>{const r=[];let f='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===sep){r.push(f);f=''}else if(ch!=='\r')f+=ch}r.push(f);return r.map(x=>x.trim())});
+  if(rows.length<2){b.querySelector('#pm').innerHTML='<p class="bad">Preciso do cabeçalho e de pelo menos uma linha.</p>';return}const H=rows[0],F=COLS.filter(c=>!['ro','ant'].includes(c[2])&&!['onoff','tipo'].includes(c[0]));
+  const gi=k=>{const cands=(GUESS[k]||[k]).map(norm);let i=H.findIndex(h=>cands.includes(norm(h)));if(i<0)i=H.findIndex(h=>cands.some(c=>c.length>2&&norm(h).startsWith(c)));return i};
+  b.querySelector('#pm').innerHTML=`<p>${rows.length-1} linha(s), ${H.length} coluna(s).</p><div class="ff"><label>Tipo dos objetos<select id="itp">${TYPES.map(t=>`<option ${t===tp?'selected':''}>${t}</option>`).join('')}</select></label><label>Unidade da ERP no arquivo<select id="iu"><option value="1">kW</option><option value="0.001">W</option></select></label></div>
+   <div class="ff" style="margin-top:10px">${F.map(c=>{const i=gi(c[0]);return `<label>${esc(c[1])}<select data-k="${c[0]}"><option value="-1">—</option>${H.map((h,j)=>`<option value="${j}" ${j===i?'selected':''}>${esc(h)}</option>`).join('')}</select></label>`}).join('')}</div><div class="row" style="margin-top:12px"><button class="pri" id="pi">Importar para ${esc(net().nome)}</button><span id="pmsg" class="sm-t"></span></div>`;
+  b.querySelector('#pi').onclick=()=>{const t=b.querySelector('#itp').value,u=+b.querySelector('#iu').value,map={};b.querySelectorAll('#pm select[data-k]').forEach(s=>{if(+s.value>=0)map[s.dataset.k]=+s.value});
+    if(map.lat==null||map.lon==null){b.querySelector('#pmsg').innerHTML='<span class="bad">Associe latitude e longitude.</span>';return}let n=0,skip=0;
+    rows.slice(1).forEach(r=>{if(!r.some(x=>x))return;const o={onoff:1,tipo:t,pais:'BRA',pad:'omni',mod:t.startsWith('TV')?'D':'A',dfs:t.startsWith('TV')?51:t.startsWith('FM')?66:'',uid:uid()};
+      for(const[k,i]of Object.entries(map)){let v=r[i]??'';const col=COLS.find(c=>c[0]===k);if(col[2]==='ll')v=parseLL(v);else if(col[2]==='n'&&v!==''){const x=+v.replace(/\./g,m=>v.includes(',')?'':m).replace(',','.').replace(/[^\d.\-eE]/g,'');v=isNaN(x)?'':x}o[k]=v}
+      if(o.erp!==''&&o.erp!=null)o.erp=+(o.erp*u).toFixed(4);if(!isFinite(o.lat)||!isFinite(o.lon)){skip++;return}if((o.freq===''||o.freq==null)&&o.canal)o.freq=ch2f(t,o.canal);if((o.canal===''||o.canal==null)&&o.freq)o.canal=f2ch(t,o.freq);net().objs.push(o);n++});
+    tp=t;after();b.querySelector('#pmsg').innerHTML=`<span class="ok">${n} objeto(s) importado(s)</span>${skip?` · ${skip} sem coordenadas válidas`:''}`}});
+
+/* ---- Shapefile (zip) ---- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}})();
+function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;for(const[name,data]of files){const nb=enc.encode(name),crc=CRC(data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);parts.push(new Uint8Array(h.buffer),nb,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length}
+  const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+const ascii=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\x20-\x7e]/g,'?');
+function shp(type,recs,fields){/* type 1 ponto, 5 polígono; recs: {geom, attr} */
+  const conts=recs.map(r=>type===1?new Uint8Array(20):new Uint8Array(44+4+16*r.geom.length));let bb=[1e9,1e9,-1e9,-1e9];
+  recs.forEach((r,i)=>{const dv=new DataView(conts[i].buffer);dv.setInt32(0,type,true);if(type===1){dv.setFloat64(4,r.geom[0],true);dv.setFloat64(12,r.geom[1],true);bb=[Math.min(bb[0],r.geom[0]),Math.min(bb[1],r.geom[1]),Math.max(bb[2],r.geom[0]),Math.max(bb[3],r.geom[1])];return}
+    const xs=r.geom.map(p=>p[0]),ys=r.geom.map(p=>p[1]),b=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];b.forEach((v,k)=>dv.setFloat64(4+8*k,v,true));dv.setInt32(36,1,true);dv.setInt32(40,r.geom.length,true);dv.setInt32(44,0,true);
+    r.geom.forEach((p,k)=>{dv.setFloat64(48+16*k,p[0],true);dv.setFloat64(56+16*k,p[1],true)});bb=[Math.min(bb[0],b[0]),Math.min(bb[1],b[1]),Math.max(bb[2],b[2]),Math.max(bb[3],b[3])]});
+  const hdr=len=>{const h=new DataView(new ArrayBuffer(100));h.setInt32(0,9994);h.setInt32(24,len/2);h.setInt32(28,1000,true);h.setInt32(32,type,true);bb.forEach((v,k)=>h.setFloat64(36+8*k,v,true));return new Uint8Array(h.buffer)};
+  const shpLen=100+conts.reduce((a,c)=>a+8+c.length,0),shpB=new Uint8Array(shpLen),shxB=new Uint8Array(100+8*recs.length);shpB.set(hdr(shpLen));shxB.set(hdr(shxB.length));let o=100;
+  conts.forEach((c,i)=>{const rh=new DataView(shpB.buffer,o,8);rh.setInt32(0,i+1);rh.setInt32(4,c.length/2);shpB.set(c,o+8);const sx=new DataView(shxB.buffer,100+8*i,8);sx.setInt32(0,o/2);sx.setInt32(4,c.length/2);o+=8+c.length});
+  const rl=1+fields.reduce((a,f)=>a+f[2],0),dl=32+32*fields.length+1,dbf=new Uint8Array(dl+rl*recs.length+1),dv=new DataView(dbf.buffer),d=new Date();
+  dbf[0]=3;dbf[1]=d.getFullYear()-1900;dbf[2]=d.getMonth()+1;dbf[3]=d.getDate();dv.setInt32(4,recs.length,true);dv.setInt16(8,dl,true);dv.setInt16(10,rl,true);
+  fields.forEach((f,k)=>{const p=32+32*k;for(let i=0;i<f[0].length&&i<10;i++)dbf[p+i]=f[0].charCodeAt(i);dbf[p+11]=f[1].charCodeAt(0);dbf[p+16]=f[2];dbf[p+17]=f[3]||0});dbf[dl-1]=0x0D;
+  recs.forEach((r,i)=>{let p=dl+i*rl;dbf[p++]=32;fields.forEach((f,k)=>{let v=r.attr[k];v=f[1]==='N'?(isFinite(v)?(+v).toFixed(f[3]||0):''):ascii(v);v=f[1]==='N'?v.slice(0,f[2]).padStart(f[2]):v.slice(0,f[2]).padEnd(f[2]);for(let j=0;j<f[2];j++)dbf[p+j]=v.charCodeAt(j)||32;p+=f[2]})});dbf[dbf.length-1]=0x1A;
+  return {shp:shpB,shx:shxB,dbf}}
+const PRJ='GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+function offerFile(title,name,blob,geojson){const url=URL.createObjectURL(blob);dlg(title,`<p>Arquivo <b>${esc(name)}</b> pronto (${(blob.size/1024).toFixed(1)} KB).</p><div class="row" style="margin-top:10px"><a class="pri" id="dl" href="${url}" download="${esc(name)}" style="display:inline-flex;align-items:center;min-height:32px;padding:0 16px;border-radius:16px;background:var(--acc);color:#fff;text-decoration:none">Baixar ${esc(name)}</a><button id="gj">Copiar como GeoJSON</button><span id="gm" class="sm-t"></span></div><p class="note">Se o download não iniciar (a visualização no claude.ai bloqueia downloads), use a versão instalada no servidor ou copie o GeoJSON.</p>`,b=>b.querySelector('#gj').onclick=async()=>{const t=JSON.stringify(geojson);try{await navigator.clipboard.writeText(t);b.querySelector('#gm').textContent='GeoJSON copiado.'}catch(e){b.querySelector('#gm').textContent='Não foi possível copiar.'}})}
+const fname=s=>ascii(s).replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,40);
+ACT.shp_ct=()=>{const L=(selected().length?selected():net().objs.filter(o=>net().plot.includes(o.uid))).filter(o=>o.tipo!=='Box');if(!L.length){dlg('Shapefile','<p>Selecione objetos ou plote contornos primeiro.</p>');return}
+  const recs=[];L.forEach(o=>[+o.dfs,...(o.extra||[])].forEach(l=>{const c=contour(o,l);if(!c.length)return;const ring=[...c,c[0]].map(p=>[p[1],p[0]]);recs.push({geom:ring,attr:[o.resultado||o.mun,o.tipo,+o.canal,+o.freq,+o.erp,l,o.uid]})}));
+  const F=[['NOME','C',40],['TIPO','C',14],['CANAL','N',6,0],['FREQ','N',12,4],['ERP_KW','N',12,4],['NIVEL_DBU','N',6,1],['UID','C',16]],s=shp(5,recs,F),base=fname(net().nome)+'_contornos',enc=new TextEncoder();
+  offerFile('Download Contornos como Shapefile',base+'.zip',zip([[base+'.shp',s.shp],[base+'.shx',s.shx],[base+'.dbf',s.dbf],[base+'.prj',enc.encode(PRJ)]]),{type:'FeatureCollection',features:recs.map(r=>({type:'Feature',properties:Object.fromEntries(F.map((f,k)=>[f[0],r.attr[k]])),geometry:{type:'Polygon',coordinates:[r.geom]}}))})};
+ACT.shp_pred=()=>{if(!OVL){dlg('Exportar Predição como SHP','<p>Gere primeiro uma predição em grade: Downlink (dBu), Downlink (dBm), Uplink (dBm) ou Mapear Interferência.</p>');return}
+  const{la0,lo0,la1,lo1,n,m,v}=OVL,recs=[];for(let i=0;i<n;i++)for(let j=0;j<m;j++){const x=v[i*m+j];if(isFinite(x)&&x>-900)recs.push({geom:[lo0+(j+.5)*(lo1-lo0)/m,la0+(i+.5)*(la1-la0)/n],attr:[x]})}
+  const F=[['VALOR','N',10,2]],s=shp(1,recs,F),base=fname(OVL.title),enc=new TextEncoder();
+  offerFile('Exportar Predição como SHP',base+'.zip',zip([[base+'.shp',s.shp],[base+'.shx',s.shx],[base+'.dbf',s.dbf],[base+'.prj',enc.encode(PRJ)]]),{type:'FeatureCollection',features:recs.map(r=>({type:'Feature',properties:{VALOR:r.attr[0]},geometry:{type:'Point',coordinates:r.geom}}))})};
 /* ---- banco de dados: catálogo de antenas ---- */
 D.ants=D.ants||[];
 const hGen=(bw,fb)=>{if(bw>=360)return ()=>1;const n=Math.log(Math.SQRT1_2)/Math.log(Math.cos(bw/4*rad)),fl=10**(-(fb||25)/20);return a=>Math.max(fl,Math.abs(Math.cos(a/2))**n)};

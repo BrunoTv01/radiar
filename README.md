@@ -58,6 +58,14 @@ Nesta versão os dados ficam no navegador de cada usuário (armazenamento local)
 - O catálogo de antenas traz modelos genéricos gerados por parâmetros; cadastre as antenas reais em **Banco de dados → Criar Antena**.
 - Funciona sem internet depois de instalado.
 
+## Relevo e funções de engenharia
+
+As funções que usam relevo (Atualizar elevação, Calcular HMNT por radial, Perfil do Terreno / Deygout) baixam a base **SRTM (~150 m)** das *AWS Terrain Tiles* (`s3.amazonaws.com/elevation-tiles-prod`) diretamente no navegador de quem usa. Por isso o computador do usuário precisa de acesso à internet para essas funções; o resto funciona offline.
+
+Também disponíveis no menu Rede: Mapear Interferência, Downlink (dBu/dBm), Uplink (dBm), Analisar Instalação (coubicação e intermodulação), Importar Plano Básico (com mapeamento de colunas), distância da Fronteira, Limitar Contorno Protegido, Criar Contorno da Cobertura e exportação de contornos e predições em **Shapefile** (.zip com .shp/.shx/.dbf/.prj).
+
+Os itens ITU‑R P.1546, P.1812 e Longley‑Rice abrem a escolha do modelo de propagação: simplificado (espaço livre + horizonte) ou Okumura‑Hata/COST‑231. Os algoritmos oficiais dessas recomendações não estão implementados.
+
 ## Firewall
 
 ```bash
