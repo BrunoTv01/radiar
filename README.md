@@ -12,7 +12,15 @@ curl -fsSL https://raw.githubusercontent.com/BrunoTv01/radiar/main/install.sh | 
 
 Abra `http://IP-DO-SERVIDOR:8080`.
 
-O instalador instala o Docker se não houver, baixa este repositório para `/opt/radiar`, constrói a imagem e sobe o contêiner com reinício automático.
+Essa linha faz tudo sozinha:
+
+1. instala `curl` e `tar` se faltarem;
+2. **instala o Docker** se o servidor não tiver (instalador oficial `get.docker.com`, com plano B pelo pacote da distribuição) e o deixa iniciando com o sistema;
+3. instala o plugin `docker compose`;
+4. baixa este repositório para `/opt/radiar`, constrói a imagem e sobe o contêiner com reinício automático;
+5. testa se está respondendo e mostra o endereço de acesso.
+
+Funciona em Ubuntu, Debian, Rocky, Alma, CentOS, Fedora, openSUSE e Alpine.
 
 Outra porta:
 
