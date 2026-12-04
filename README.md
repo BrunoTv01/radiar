@@ -77,6 +77,17 @@ Os itens ITU‑R P.1546, P.1812 e Longley‑Rice abrem a escolha do modelo de pr
 
 Mapas de fundo, WMS e relevo vêm da internet direto para o navegador de quem usa.
 
+## RNI — Radiação Não Ionizante
+
+Avaliação da exposição humana a CEMRF conforme a **Resolução Anatel nº 700/2018** e o **Ato nº 17.865/2023** (limites ICNIRP 2020, em vigor desde 01/03/2024):
+
+- limites de população em geral e ocupacional por faixa (Tabelas A.I e A.II);
+- distâncias de conformidade e perfil de exposição no solo, somando todas as fontes da estrutura (QET);
+- pontos de averiguação (Formulário 6), registro de medições (Formulários 9/10) e mapa de QET;
+- **Relatório de Conformidade** (Formulários 1–11) e **Declaração de Conformidade** em HTML (abre no Word ou imprime em PDF).
+
+Cálculo teórico pelo Método Alternativo (≥ 30 MHz, campo distante, fator de reflexão configurável). Abaixo de 30 MHz o Ato exige o Método Padrão ou medição. O relatório deve ser revisado e assinado por profissional habilitado.
+
 ## Firewall
 
 ```bash
